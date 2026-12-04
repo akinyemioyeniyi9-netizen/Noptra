@@ -16,4 +16,10 @@ enum SkimeTokens {
     static let typeTitle: CGFloat = 22
     static let typeBody: CGFloat = 16
     static let typeCaption: CGFloat = 13
+    static let motionFast: Double = 0.14
+    static let motionBase: Double = 0.24
+    static let motionSlow: Double = 0.42
+    static let motionPressScale: Double = 0.97
+    static let motionSpringDamping: Double = 0.75
+    static let motionSpringStiffness: Double = 400.0
 }

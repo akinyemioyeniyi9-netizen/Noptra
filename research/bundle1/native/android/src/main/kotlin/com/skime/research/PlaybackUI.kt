@@ -5,6 +5,7 @@ import android.media.MediaPlayer
 import android.media.audiofx.Equalizer
 import android.media.audiofx.AudioEffect
 import android.view.SurfaceView
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -132,15 +133,16 @@ import java.io.File
 internal fun kindLabel(kind:MediaKind)=when(kind){MediaKind.PHOTO->"Photo";MediaKind.VIDEO->"Video";MediaKind.AUDIO->"Audio";MediaKind.DOCUMENT->"Document";MediaKind.YOUTUBE->"YouTube link"}
 @Composable internal fun QueueList(library:StudioLibrary,onOpen:(()->Unit)?=null){
     var removal by remember{mutableStateOf<StudioItem?>(null)}
+    val haptic=androidx.compose.ui.platform.LocalHapticFeedback.current
     if(library.items.isNotEmpty())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
         Text(library.items.size.toString()+if(library.items.size==1)" item" else " items",style=MaterialTheme.typography.bodySmall)
         Text("Playback order",style=MaterialTheme.typography.bodySmall)
     }
     library.items.forEachIndexed{i,item->
         key(item.id){
-            Surface(shape=RoundedCornerShape(SkimeTokens.radiusControl),tonalElevation=1.dp,modifier=Modifier.fillMaxWidth()){
+            Surface(shape=RoundedCornerShape(SkimeTokens.radiusControl),tonalElevation=1.dp,modifier=Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.tween(SkimeTokens.motionBase))){
                 Column(Modifier.padding(horizontal=12.dp,vertical=4.dp)){
-                    TextButton(onClick={library.select(item);onOpen?.invoke()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription=item.name+", position "+(i+1)+" of "+library.items.size;selected=library.selected?.id==item.id}){
+                    TextButton(onClick={haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove);library.select(item);onOpen?.invoke()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription=item.name+", position "+(i+1)+" of "+library.items.size;selected=library.selected?.id==item.id}){
                         Text(String.format(java.util.Locale.ROOT,"%02d",i+1));Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)){Text(item.name);Text(if(library.confirmedNext?.id==item.id)"Present next" else if(library.selected?.id==item.id)"Previewing" else kindLabel(item.kind),style=MaterialTheme.typography.bodySmall)}
                         Text("›")

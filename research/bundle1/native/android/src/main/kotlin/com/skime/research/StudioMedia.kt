@@ -329,7 +329,7 @@ internal class StudioLibrary(context:Context) {
 @Composable private fun SourceRow(title:String,subtitle:String,glyph:String,color:Color,reduced:Boolean,action:()->Unit){
     val interaction=remember{MutableInteractionSource()}
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if(pressed&&!reduced).97f else 1f,spring(dampingRatio=.7f,stiffness=500f),label="press")
+    val scale by animateFloatAsState(if(pressed&&!reduced)SkimeTokens.motionPressScale else 1f,spring(dampingRatio=SkimeTokens.motionSpringDamping,stiffness=SkimeTokens.motionSpringStiffness),label="press")
     val haptic=LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().graphicsLayer{scaleX=scale;scaleY=scale}.clip(RoundedCornerShape(SkimeTokens.radiusControl)).clickable(interactionSource=interaction,indication=null){if(!reduced)haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);action()}.heightIn(min=60.dp).padding(6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
         Box(Modifier.size(46.dp).background(color.copy(alpha=.13f),RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center){Text(glyph,color=color,style=MaterialTheme.typography.headlineSmall)}
@@ -346,6 +346,7 @@ internal class StudioLibrary(context:Context) {
     var link by remember{mutableStateOf("")}
     var source by remember{mutableStateOf("")}
     var presenting by remember{mutableStateOf(false)}
+    val haptic=LocalHapticFeedback.current
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         if(uris.isNotEmpty()){busy=true;scope.launch{try{uris.forEach{uri->try{library.addFile(uri)}catch(e:Exception){library.message=e.message ?: "Import failed"}}}finally{busy=false}}}
     }
@@ -357,11 +358,11 @@ internal class StudioLibrary(context:Context) {
     val selected=library.selected
     if(selected!=null){
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            if(library.pendingNext!=null||library.confirmedNext!=null)NextPresentationChoice(library)
+            if(library.pendingNext!=null||library.confirmedNext!=null)androidx.compose.animation.AnimatedVisibility(visibleState=remember{androidx.compose.animation.core.MutableTransitionState(false).apply{targetState=true}},enter=if(reduced)androidx.compose.animation.EnterTransition.None else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(SkimeTokens.motionBase))+androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(SkimeTokens.motionBase))){Column(verticalArrangement=Arrangement.spacedBy(8.dp)){NextPresentationChoice(library)}}
             val target=library.presentationTarget
             if(library.pendingNext==null&&target!=null){
                 val action:@Composable (Modifier)->Unit={modifier->
-                    Button(onClick={library.beginPresentation();presenting=library.presentationActive},enabled=!library.automaticPreparing,modifier=modifier.heightIn(min=48.dp)){Text(if(library.isPreviewed(target))"Full screen" else "Preview next item")}
+                    Button(onClick={if(!reduced)haptic.performHapticFeedback(HapticFeedbackType.LongPress);library.beginPresentation();presenting=library.presentationActive},enabled=!library.automaticPreparing,modifier=modifier.heightIn(min=48.dp)){Text(if(library.isPreviewed(target))"Full screen" else "Preview next item")}
                 }
                 val next:@Composable (Modifier)->Unit={modifier->
                     OutlinedButton(onClick={library.confirmNext()},enabled=library.isPreviewed(selected),modifier=modifier.heightIn(min=48.dp)){Text("Present next")}

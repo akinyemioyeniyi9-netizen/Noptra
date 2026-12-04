@@ -18,4 +18,10 @@ internal object SkimeTokens {
     val typeTitle=22f
     val typeBody=16f
     val typeCaption=13f
+    val motionFast=140
+    val motionBase=240
+    val motionSlow=420
+    val motionPressScale=0.97f
+    val motionSpringDamping=0.75f
+    val motionSpringStiffness=400.0f
 }
