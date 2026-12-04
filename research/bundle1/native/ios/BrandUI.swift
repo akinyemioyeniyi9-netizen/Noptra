@@ -117,7 +117,7 @@ struct PrismLaunch:View {
                     }.accessibilityHidden(true)
                     PrismWordmark().foregroundStyle(.white).opacity(word).offset(y:18*(1-word))
                     Text("BEYOND THE SCREEN").font(.caption.weight(.semibold)).tracking(3).foregroundStyle(glacial).opacity(word)
-                    Text("OPTICAL RESEARCH").font(.caption2).tracking(2).foregroundStyle(.white.opacity(0.8)).opacity(word)
+
                 }.padding()
             }
             VStack { Spacer();Button("Skip",action:onFinish).font(.body.weight(.medium)).foregroundStyle(.white).padding(18) }.padding(.bottom,12)
@@ -133,22 +133,19 @@ struct InstrumentHero:View {
     @State private var tilt:CGSize = .zero
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
-            ViewThatFits(in:.horizontal) {
-                HStack { Text("SKIME / R&D").font(.caption2.weight(.semibold)).tracking(2).fixedSize(); Spacer(minLength:8); Text("RESEARCH").font(.caption2.weight(.bold)).fixedSize().padding(7).background(.white.opacity(0.10),in:Capsule()) }
-                VStack(alignment:.leading,spacing:8) { Text("SKIME / R&D").font(.caption2.weight(.semibold)).tracking(1).fixedSize(horizontal:false,vertical:true); Text("RESEARCH").font(.caption2.weight(.bold)).padding(7).background(.white.opacity(0.10),in:RoundedRectangle(cornerRadius:10)).fixedSize(horizontal:false,vertical:true) }
-            }.foregroundStyle(glacial)
+            Text("SKIME").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(glacial)
             ZStack {
                 ForEach(0..<3) { j in
                     Circle().strokeBorder(LinearGradient(colors:[glacial.opacity(0.65),.white.opacity(0.08),ember.opacity(0.45)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2).frame(width:CGFloat(145+j*20),height:CGFloat(145+j*20)).rotation3DEffect(.degrees(Double(28+j*10)),axis:(x:1,y:0,z:0)).offset(y:CGFloat(j*7-7))
                 }
                 PrismGpu(tiltX:Double(tilt.height),tiltY:Double(tilt.width),enabled:!frozen).frame(width:145,height:145)
-            }.frame(maxWidth:.infinity).frame(height:190)
+            }.frame(maxWidth:.infinity).frame(height:148)
                 .rotation3DEffect(.degrees(frozen ? 0 : Double(tilt.height)),axis:(x:1,y:0,z:0),perspective:0.6)
                 .rotation3DEffect(.degrees(frozen ? 0 : Double(tilt.width)),axis:(x:0,y:1,z:0),perspective:0.6)
                 .gesture(DragGesture().onChanged {v in if !frozen {tilt=CGSize(width:max(-14,min(14,v.translation.width/5)),height:max(-14,min(14,-v.translation.height/5)))}}.onEnded {_ in withAnimation(frozen ? nil : .spring(response:0.45,dampingFraction:0.65)){tilt = .zero}})
                 .accessibilityHidden(true)
-            Text("Optical laboratory").font(.title.bold()).foregroundStyle(.white)
-            Text("Characterise light. Measure the evidence.").font(.subheadline).foregroundStyle(Color(red:0.75,green:0.83,blue:0.92))
+            Text("Beyond the screen").font(.title.bold()).foregroundStyle(.white)
+            Text("Your photos and videos, ready to play.").font(.subheadline).foregroundStyle(Color(red:0.75,green:0.83,blue:0.92))
         }.padding(22).background { ZStack {midnight; OpticalDepth(frozen:frozen)} }.clipShape(RoundedRectangle(cornerRadius:26))
             .overlay(RoundedRectangle(cornerRadius:26).strokeBorder(LinearGradient(colors:[glacial.opacity(0.65),.clear,ember.opacity(0.4)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1))
     }
@@ -159,11 +156,11 @@ struct PrismPanel<Content:View>:View {
     var subtitle:String
     @ViewBuilder var content:Content
     var body:some View {
-        VStack(alignment:.leading,spacing:14) {
+        VStack(alignment:.leading,spacing:10) {
             Text(title).font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(scheme == .dark ? glacial:Color(red:0,green:0.39,blue:0.54))
             Text(subtitle).font(.title3.weight(.semibold))
             content
-        }.padding(20).frame(maxWidth:.infinity,alignment:.leading).background(scheme == .dark ? Color(red:20.0/255,green:33.0/255,blue:53.0/255):Color.white,in:RoundedRectangle(cornerRadius:24))
+        }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(scheme == .dark ? Color(red:20.0/255,green:33.0/255,blue:53.0/255):Color.white,in:RoundedRectangle(cornerRadius:24))
         .overlay(RoundedRectangle(cornerRadius:24).strokeBorder(LinearGradient(colors:[glacial.opacity(scheme == .dark ? 0.32:0.13),.primary.opacity(0.08),ember.opacity(scheme == .dark ? 0.22:0.08)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1))
         .shadow(color:.black.opacity(scheme == .dark ? 0.15:0.05),radius:10,x:0,y:4)
     }

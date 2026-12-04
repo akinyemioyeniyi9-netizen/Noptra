@@ -126,7 +126,7 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
             }
             PrismWordmark(Modifier.graphicsLayer{alpha=word;translationY=18.dp.toPx()*(1-word)})
             Text("BEYOND THE SCREEN",color=Glacial,letterSpacing=3.sp,fontSize=12.sp,modifier=Modifier.graphicsLayer{alpha=word})
-            Text("OPTICAL RESEARCH",color=Color.White.copy(alpha=.8f),letterSpacing=2.sp,fontSize=11.sp,modifier=Modifier.graphicsLayer{alpha=word})
+
         }
         TextButton(onClick=onFinish,modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=16.dp).heightIn(min=48.dp)){Text("Skip",color=Color.White)}
     }
@@ -140,13 +140,13 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
         OpticalDepth(Modifier.matchParentSize(),frozen)
         Column(Modifier.fillMaxWidth().padding(22.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                Text("SKIME / R&D",color=Glacial,fontSize=11.sp,letterSpacing=2.sp,fontWeight=FontWeight.SemiBold)
-                Text("RESEARCH",color=Glacial,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                Text("SKIME",color=Glacial,fontSize=11.sp,letterSpacing=2.sp,fontWeight=FontWeight.SemiBold)
+                Text("MEDIA",color=Glacial,fontSize=11.sp,fontWeight=FontWeight.Bold)
             }
             val drag=if(frozen)Modifier else Modifier.pointerInput(Unit){
                 detectDragGestures(onDragEnd={rx=0f;ry=0f},onDragCancel={rx=0f;ry=0f}){change,amount->change.consume();rx=(rx-amount.y/5).coerceIn(-14f,14f);ry=(ry+amount.x/5).coerceIn(-14f,14f)}
             }
-            Box(Modifier.fillMaxWidth().height(190.dp).then(drag).graphicsLayer{rotationX=x;rotationY=y;cameraDistance=14*density},contentAlignment=Alignment.Center){
+            Box(Modifier.fillMaxWidth().height(148.dp).then(drag).graphicsLayer{rotationX=x;rotationY=y;cameraDistance=14*density},contentAlignment=Alignment.Center){
                 for(j in 0 until 3){
                     Canvas(Modifier.size((145+j*20).dp).graphicsLayer{rotationX=28f+j*10f;translationY=(j*7-7).dp.toPx();cameraDistance=14*density}){
                         drawCircle(Brush.linearGradient(listOf(Glacial.copy(alpha=.65f),Color.White.copy(alpha=.08f),Ember.copy(alpha=.45f))),size.minDimension/2-2f,style=Stroke(2f))
@@ -154,14 +154,14 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
                 }
                 PrismGpu(Modifier.size(145.dp),tiltX=x,tiltY=y,enabled=!frozen)
             }
-            Text("Optical laboratory",color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-            Text("Characterise light. Measure the evidence.",color=Color(0xFFBFCFE7),style=MaterialTheme.typography.bodyMedium)
+            Text("Beyond the screen",color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+            Text("Your photos and videos, ready to play.",color=Color(0xFFBFCFE7),style=MaterialTheme.typography.bodyMedium)
         }
     }
 }
 @Composable internal fun PrismPanel(title:String,subtitle:String,content:@Composable ColumnScope.()->Unit) {
     val shape=RoundedCornerShape(24.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp,MaterialTheme.colorScheme.outlineVariant,shape).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+    Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp,MaterialTheme.colorScheme.outlineVariant,shape).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text(title,color=MaterialTheme.colorScheme.primary,fontSize=12.sp,letterSpacing=1.4.sp,fontWeight=FontWeight.Bold)
         Text(subtitle,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
         content()
@@ -185,9 +185,9 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
     Box(modifier.fillMaxWidth().clip(shape).background(Midnight).border(1.dp,Brush.linearGradient(listOf(Glacial.copy(alpha=.5f),Color.Transparent,Ember.copy(alpha=.3f))),shape)){
         OpticalDepth(Modifier.matchParentSize(),frozen)
         Column(Modifier.fillMaxWidth().padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            Text("SKIME / ARCHIVE",color=Glacial,fontSize=12.sp,letterSpacing=2.sp)
+            Text("SKIME / LIBRARY",color=Glacial,fontSize=12.sp,letterSpacing=2.sp)
             PrismMark(Modifier.size(66.dp))
-            Text("Research journal",color=Color.White,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+            Text("Library",color=Color.White,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
             Text("$count local observations",color=Color(0xFFBFCFE7))
         }
     }

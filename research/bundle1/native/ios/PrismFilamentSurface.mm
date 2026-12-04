@@ -6,6 +6,7 @@
 #include <filament/View.h>
 #include <filament/Viewport.h>
 #include <filament/Renderer.h>
+#include <filament/SwapChain.h>
 #include <filament/Scene.h>
 #include <filament/LightManager.h>
 #include <gltfio/AssetLoader.h>
@@ -45,12 +46,12 @@ using utils::EntityManager;
 + (Class)layerClass { return CAMetalLayer.class; }
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self=[super initWithFrame:frame])) {
-        self.opaque=YES; self.userInteractionEnabled=NO;self.isAccessibilityElement=NO;
-        self.backgroundColor=[UIColor colorWithRed:7.0/255 green:13.0/255 blue:25.0/255 alpha:1];
+        self.opaque=NO; self.userInteractionEnabled=NO;self.isAccessibilityElement=NO;
+        self.backgroundColor=UIColor.clearColor;
         self.alpha=0.001; _elapsed=2600;
         CAMetalLayer *layer=(CAMetalLayer*)self.layer;
         layer.pixelFormat=MTLPixelFormatBGRA8Unorm;
-        layer.opaque=YES;
+        layer.opaque=NO;
         self.contentScaleFactor=UIScreen.mainScreen.scale;
     }
     return self;
@@ -88,9 +89,10 @@ using utils::EntityManager;
     auto &em=EntityManager::get();
     _cameraEntity=em.create(); _camera=_engine->createCamera(_cameraEntity);
     _view->setScene(_scene);_view->setCamera(_camera);
+    _view->setBlendMode(filament::View::BlendMode::TRANSLUCENT);
     _camera->setExposure(16.0f,1.0f/125.0f,100.0f);
-    _chain=_engine->createSwapChain((__bridge void*)self.layer);
-    Renderer::ClearOptions clear;clear.clearColor={.027,.051,.098,1};clear.clear=true;_renderer->setClearOptions(clear);
+    _chain=_engine->createSwapChain((__bridge void*)self.layer, SwapChain::CONFIG_TRANSPARENT);
+    Renderer::ClearOptions clear;clear.clearColor={0,0,0,0};clear.clear=true;_renderer->setClearOptions(clear);
     _materials=createUbershaderProvider(_engine,UBERARCHIVE_DEFAULT_DATA,UBERARCHIVE_DEFAULT_SIZE);
     _names=new utils::NameComponentManager(em);
     _loader=AssetLoader::create({_engine,_materials,_names,&em});
@@ -137,7 +139,7 @@ using utils::EntityManager;
     if (_renderer)_engine->destroy(_renderer);
     if (_chain)_engine->destroy(_chain);
     Engine::destroy(&_engine);
-    _view=nullptr;_camera=nullptr;_scene=nullptr;_renderer=nullptr;_chain=nullptr;_first=NO;
+    _view=nullptr;_camera=nullptr;_scene=nullptr;_renderer=nullptr;_chain=nullptr;_first=NO;_attempted=NO;
 }
 - (void)dealloc { [self stopRendering]; }
 @end

@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.filament.Engine
 import com.google.android.filament.Renderer
+import com.google.android.filament.android.UiHelper
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import java.nio.ByteBuffer
@@ -46,7 +47,7 @@ private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):Te
             schedule()
         }
     }
-    init { alpha=0f;isOpaque=true;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+    init { alpha=0f;isOpaque=false;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
     private fun schedule(){if(!scheduled && viewer!=null && isAttachedToWindow && windowVisibility==View.VISIBLE){scheduled=true;Choreographer.getInstance().postFrameCallback(callback)}}
     private fun cancel(){Choreographer.getInstance().removeFrameCallback(callback);scheduled=false}
     override fun onAttachedToWindow(){
@@ -56,10 +57,12 @@ private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):Te
             val gl=Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk",ignoreCase=true) || Build.HARDWARE.contains("ranchu")
             val vulkan=!gl && context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)
             val engine=if(vulkan) runCatching{Engine.create(Engine.Backend.VULKAN)}.getOrElse{Engine.create(Engine.Backend.OPENGL)} else Engine.create(Engine.Backend.OPENGL)
-            val m=ModelViewer(this,engine,manipulator=null)
+            val helper=UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply { isOpaque=false }
+            val m=ModelViewer(this,engine,uiHelper=helper,manipulator=null)
+            m.view.blendMode=com.google.android.filament.View.BlendMode.TRANSLUCENT
             viewer=m
             m.autoPlayAnimations=false
-            m.renderer.clearOptions=Renderer.ClearOptions(.027,.051,.098,1.0,0,true,true)
+            m.renderer.clearOptions=Renderer.ClearOptions(0.0,0.0,0.0,0.0,0,true,true)
             val lm=engine.lightManager
             val li=lm.getInstance(m.light)
             lm.setDirection(li,-.36f,-.48f,-.8f)
