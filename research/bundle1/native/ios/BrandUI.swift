@@ -92,7 +92,7 @@ struct PrismLaunch:View {
                 VStack(spacing:18) {
                     ZStack {
                         Circle().strokeBorder(LinearGradient(colors:[glacial.opacity(0.7),.clear,ember.opacity(0.65)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1).frame(width:226,height:226).rotation3DEffect(.degrees(24*(1-PrismMotion.phase(t,0,1900))),axis:(x:1,y:0,z:0))
-                        PrismMark(elapsed:t).frame(width:205,height:205)
+                        PrismGpu(elapsed:t,enabled:t>=1250).frame(width:205,height:205)
                     }.accessibilityHidden(true)
                     PrismWordmark().foregroundStyle(.white).opacity(word).offset(y:18*(1-word))
                     Text("BEYOND THE SCREEN").font(.caption.weight(.semibold)).tracking(3).foregroundStyle(glacial).opacity(word)
@@ -117,7 +117,7 @@ struct InstrumentHero:View {
                 ForEach(0..<3) { j in
                     Circle().strokeBorder(LinearGradient(colors:[glacial.opacity(0.65),.white.opacity(0.08),ember.opacity(0.45)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2).frame(width:CGFloat(145+j*20),height:CGFloat(145+j*20)).rotation3DEffect(.degrees(Double(28+j*10)),axis:(x:1,y:0,z:0)).offset(y:CGFloat(j*7-7))
                 }
-                PrismMark().frame(width:145,height:145)
+                PrismGpu(tiltX:Double(tilt.height),tiltY:Double(tilt.width),enabled:!frozen).frame(width:145,height:145)
             }.frame(maxWidth:.infinity).frame(height:190)
                 .rotation3DEffect(.degrees(frozen ? 0 : Double(tilt.height)),axis:(x:1,y:0,z:0),perspective:0.6)
                 .rotation3DEffect(.degrees(frozen ? 0 : Double(tilt.width)),axis:(x:0,y:1,z:0),perspective:0.6)

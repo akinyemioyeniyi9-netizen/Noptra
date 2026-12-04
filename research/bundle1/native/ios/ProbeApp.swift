@@ -56,13 +56,14 @@ struct LabView: View {
     @ObservedObject var lab: OpticalLab
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.scenePhase) private var scenePhase
     @State private var note = ""
     @State private var entered = false
     var accent: Color { scheme == .dark ? optical : Color(red:0,green:101/255,blue:138/255) }
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:20) {
-                InstrumentHero(frozen:reduced || lab.engaged || ProcessInfo.processInfo.isLowPowerModeEnabled)
+                InstrumentHero(frozen:reduced || lab.engaged || scenePhase != .active || ProcessInfo.processInfo.isLowPowerModeEnabled)
                     .scaleEffect(entered || reduced || lab.engaged ? 1 : 0.96)
                     .opacity(entered || reduced || lab.engaged ? 1 : 0.78)
                 PrismPanel(title:"01 / LIVE STATE",subtitle:"Instrument status") {

@@ -38,7 +38,7 @@ private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):Te
                 val yaw=(1-p)*.8f+tiltY*.0174533f
                 val pitch=(1-p)*.25f+tiltX*.0174533f
                 try {
-                    m.camera.lookAt((sin(yaw.toDouble())*3.7),sin(pitch.toDouble())*3.7,3.7,0.0,0.0,0.0,0.0,1.0,0.0)
+                    m.camera.lookAt((sin(yaw.toDouble())*3.1),sin(pitch.toDouble())*3.1,3.1,0.0,0.0,0.0,0.0,1.0,0.0)
                     if(m.render(time) && m.progress>=1f && !drawn){drawn=true;alpha=1f;ready(true)}
                 } catch(e:Exception) {alpha=0f;ready(false);return}
             }
@@ -63,7 +63,6 @@ private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):Te
             val li=lm.getInstance(m.light)
             lm.setDirection(li,-.36f,-.48f,-.8f)
             lm.setIntensity(li,110000f)
-            m.cameraFocalLength=42f
             val bytes=context.assets.open("prism.glb").use{it.readBytes()}
             val buffer=ByteBuffer.allocateDirect(bytes.size).apply{put(bytes);rewind()}
             m.loadModelGlb(buffer)

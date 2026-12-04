@@ -27,8 +27,7 @@ jobs:
           src=research/bundle1/native/ios
           app="$RUNNER_TEMP/OptovoxProbe.app"
           mkdir -p "$app"
-          sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
-          xcrun --sdk iphonesimulator swiftc -target "$(uname -m)-apple-ios17.0-simulator" -sdk "$sdk" -parse-as-library "$src/TorchCapability.swift" "$src/LabPolicy.swift" "$src/BrandMotion.swift" "$src/BrandUI.swift" "$src/OpticalLab.swift" "$src/ProbeApp.swift" -o "$app/OptovoxProbe"
+          bash "$src/build_native.sh" iphonesimulator "$(uname -m)" "$app"
           cp "$src/Info.plist" "$app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Set :CFBundleSupportedPlatforms:0 iPhoneSimulator' "$app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Add :DTPlatformName string iphonesimulator' "$app/Info.plist"
