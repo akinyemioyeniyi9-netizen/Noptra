@@ -41,7 +41,7 @@ import java.io.File
 @Composable internal fun PlaybackTransport(library:StudioLibrary,toggle:Boolean=true,ready:Boolean=true){
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
         OutlinedButton(onClick={library.advance(-1)}){Text("Previous")}
-        if(toggle)Button(onClick={library.playing=!library.playing},enabled=!library.automaticPreparing&&library.pendingNext==null&&ready){Text(if(library.playing)"Pause" else "Play")}
+        if(toggle)Button(onClick={library.playing=!library.playing},enabled=!library.automaticPreparing&&ready){Text(if(library.playing)"Pause" else "Play")}
         OutlinedButton(onClick={library.advance(1)}){Text("Next")}
     }
 }
@@ -104,36 +104,12 @@ import java.io.File
     }
     kind?.let{PlaybackPreferencesSheet(library,it,close={kind=null})}
 }
-@Composable internal fun NextPresentationChoice(library:StudioLibrary){
-    val pending=library.pendingNext
-    if(pending!=null){
-        Text("Preview this content?",style=MaterialTheme.typography.titleMedium)
-        Text(pending.name)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Button(onClick={library.previewOnly()},modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("Preview")}
-            OutlinedButton(onClick={library.cancelSelection()},modifier=Modifier.heightIn(min=48.dp)){Text("Cancel")}
-        }
-    }else{
-        library.selected?.let{item->
-            if(library.confirmedNext?.id!=item.id){
-                Button(onClick={library.confirmNext()},enabled=library.isPreviewed(item),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Present next")}
-                if(!library.isPreviewed(item))Text("Preview must be available before presentation.",style=MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-    if(pending==null)library.confirmedNext?.let{item->
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("Next: "+item.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-            TextButton(onClick={library.cancelNext()},modifier=Modifier.heightIn(min=48.dp)){Text("Clear")}
-        }
-        Text("Your saved queue order is unchanged.",style=MaterialTheme.typography.bodySmall)
-    }
-}
+internal fun kindLabel(kind:MediaKind)=when(kind){MediaKind.PHOTO->"Photo";MediaKind.VIDEO->"Video";MediaKind.AUDIO->"Audio";MediaKind.DOCUMENT->"Document";MediaKind.YOUTUBE->"YouTube link"}
 @Composable internal fun QueueList(library:StudioLibrary,onOpen:(()->Unit)?=null){
     var removal by remember{mutableStateOf<StudioItem?>(null)}
     if(library.items.isNotEmpty())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
         Text(library.items.size.toString()+if(library.items.size==1)" item" else " items",style=MaterialTheme.typography.bodySmall)
-        Text("Playback order",style=MaterialTheme.typography.bodySmall)
+        Text("Plays in this order",style=MaterialTheme.typography.bodySmall)
     }
     library.items.forEachIndexed{i,item->
         key(item.id){
@@ -141,7 +117,7 @@ import java.io.File
                 Column(Modifier.padding(horizontal=12.dp,vertical=4.dp)){
                     TextButton(onClick={library.select(item);onOpen?.invoke()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription=item.name+", position "+(i+1)+" of "+library.items.size;selected=library.selected?.id==item.id}){
                         Text(String.format(java.util.Locale.ROOT,"%02d",i+1));Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)){Text(item.name);Text(if(library.confirmedNext?.id==item.id)"Present next" else if(library.selected?.id==item.id)"Previewing" else item.kind.name.lowercase(),style=MaterialTheme.typography.bodySmall)}
+                        Column(Modifier.weight(1f)){Text(item.name);Text(if(library.selected?.id==item.id)"Now showing" else kindLabel(item.kind),style=MaterialTheme.typography.bodySmall)}
                         Text("›")
                     }
                     HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
@@ -389,7 +365,7 @@ internal sealed interface StudioSnapshot{
             Row(verticalAlignment=Alignment.CenterVertically){
                 artwork?.let{Image(it.asImageBitmap(),null,Modifier.size(40.dp).clip(RoundedCornerShape(7.dp)),contentScale=ContentScale.Crop);Spacer(Modifier.width(8.dp))}
                 Column(Modifier.weight(1f)){Text(mediaTitle.ifBlank{item.name},style=MaterialTheme.typography.titleMedium,maxLines=2);if(artist.isNotEmpty())Text(artist,style=MaterialTheme.typography.bodySmall,maxLines=1)}
-                TextButton(onClick={equalizerOnly=false;settings=true}){Text(if(audio)"Visuals" else "Preferences")}
+                TextButton(onClick={equalizerOnly=false;settings=true}){Text("Preferences")}
             }
             Slider(value=position.coerceIn(0f,length.coerceAtLeast(1f)),onValueChange={seek(it)},valueRange=0f..length.coerceAtLeast(1f),enabled=ready)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(format(position));Text(format(length))}

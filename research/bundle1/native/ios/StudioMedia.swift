@@ -47,13 +47,10 @@ struct StudioImport: Transferable {
         lastVisual=(key,snapshot)
         return outgoing
     }
-    private var previousPreview:StudioItem?
-    @Published private(set) var pendingNext:StudioItem?
-    @Published private(set) var confirmedNext:StudioItem?
-    @Published private(set) var presentationCursor:StudioItem?
     @Published private(set) var presentationActive=false
     @Published private(set) var automaticPreparing=false
     private var resumeAfterPreview=false
+    private var resumeRequiresAutomatic=true
     private var shuffleVisited: Set<UUID> = []
     private var preparationGeneration=0
     private var preparationTask:Task<Void,Never>?
@@ -151,12 +148,11 @@ struct StudioImport: Transferable {
         UserDefaults.standard.set(try? JSONEncoder().encode(defaults),forKey:"skime.playback.defaults")
         UserDefaults.standard.set(try? JSONEncoder().encode(overrides),forKey:"skime.playback.overrides")
     }
-    // Preview selection does not change the scheduled presentation or the saved queue.
+    // Selecting an item shows it immediately; what is previewed is exactly what Present shows.
     func select(_ item:StudioItem){
         guard items.contains(item),!presentationActive else{return}
         if automaticPreparing{endPresentation()}
-        if pendingNext == nil{previousPreview=selected}
-        playing=false;shuffleVisited=[];previewed.remove(item.id);selected=item;restart+=1;pendingNext=item
+        playing=false;shuffleVisited=[];previewed.remove(item.id);selected=item;restart+=1
     }
     func markPreviewed(_ item:StudioItem){
         guard selected?.id==item.id,items.contains(item) else{return}
@@ -165,8 +161,8 @@ struct StudioImport: Transferable {
         }
         if automaticPreparing{
             preparationTask?.cancel();preparationTask=nil
-            automaticPreparing=false;if presentationActive{presentationCursor=item}
-            playing=resumeAfterPreview && preferences(item).automatic
+            automaticPreparing=false
+            playing=resumeAfterPreview && (!resumeRequiresAutomatic || preferences(item).automatic)
             resumeAfterPreview=false
         }
     }
@@ -175,10 +171,11 @@ struct StudioImport: Transferable {
         previewed.remove(item.id)
         if automaticPreparing || presentationActive{endPresentation();message="Preview unavailable. Playback stopped."}
     }
-    private func prepareAutomatically(_ item:StudioItem){
-        playing=false;pendingNext=nil;previousPreview=nil
+    // Loads the next item in place (inline or full screen) and resumes once its renderer is ready.
+    private func prepareInPlace(_ item:StudioItem,resume:Bool,requireAutomatic:Bool){
+        playing=false
         // Require fresh readiness from the new player, even if previously previewed.
-        automaticPreparing=true;resumeAfterPreview=true;preparationGeneration+=1
+        automaticPreparing=true;resumeAfterPreview=resume;resumeRequiresAutomatic=requireAutomatic;preparationGeneration+=1
         let generation=preparationGeneration
         selected=item;restart+=1
         preparationTask?.cancel()
@@ -189,22 +186,12 @@ struct StudioImport: Transferable {
         }
     }
     func isPreviewed(_ item:StudioItem)->Bool{PlaybackPolicy.canPresent(id:item.id,queued:items.map(\.id),previewed:previewed)}
-    func confirmNext(){
-        guard pendingNext == nil,!automaticPreparing,let item=selected,isPreviewed(item) else{return}
-        confirmedNext=item;previousPreview=nil
-    }
-    func previewOnly(){pendingNext=nil;previousPreview=nil}
-    func cancelSelection(){playing=false;selected=previousPreview.flatMap{items.contains($0) ? $0:nil} ?? presentationTarget ?? items.first;restart+=1;pendingNext=nil;previousPreview=nil}
-    func cancelNext(){confirmedNext=nil}
-    var presentationTarget:StudioItem?{
-        guard let index=PlaybackPolicy.presentationStart(ids:items.map(\.id),confirmed:confirmedNext?.id,cursor:presentationCursor?.id) else{return nil}
-        return items[index]
-    }
+    var canPresent:Bool{guard let item=selected else{return false};return item.kind != .youtube && isPreviewed(item) && !automaticPreparing}
+    var upNext:StudioItem?{guard let item=selected,let i=items.firstIndex(of:item),items.indices.contains(i+1) else{return nil};return items[i+1]}
     func beginPresentation(){
-        guard pendingNext == nil,!automaticPreparing,let target=presentationTarget else{return}
-        guard isPreviewed(target) else{select(target);return}
-        playing=false;pendingNext=nil;confirmedNext=nil;previousPreview=nil
-        shuffleVisited=[target.id];presentationCursor=target;selected=target;restart+=1;presentationActive=true
+        guard !automaticPreparing,let target=selected,target.kind != .youtube,isPreviewed(target) else{return}
+        playing=false
+        shuffleVisited=[target.id];restart+=1;presentationActive=true
     }
     func endPresentation(){setSleepTimer(0);playing=false;automaticPreparing=false;resumeAfterPreview=false;preparationGeneration+=1;preparationTask?.cancel();preparationTask=nil;presentationActive=false}
 
@@ -214,14 +201,11 @@ struct StudioImport: Transferable {
         do{try persist(next)}catch{message=error.localizedDescription}
     }
     func advance(_ direction:Int,automatic:Bool=false){
-        if automatic && pendingNext != nil{playing=false;return}
-        guard !automaticPreparing,pendingNext == nil,let item=selected,let i=items.firstIndex(of:item) else{return}
+        guard !automaticPreparing,let item=selected,let i=items.firstIndex(of:item) else{return}
         let prefs=preferences(item)
         if automatic && (!prefs.automatic || !playing) {playing=false;return}
         let next:Int?
-        if presentationActive,direction>0,let override=confirmedNext,let index=items.firstIndex(of:override){
-            next=index;confirmedNext=nil
-        }else if automatic{
+        if automatic{
             shuffleVisited.insert(item.id)
             let visited=Set(items.indices.filter{shuffleVisited.contains(items[$0].id)})
             next=PlaybackPolicy.groupNext(groups:items.map{group($0)},current:i,repeatMode:prefs.repeatMode,shuffle:prefs.shuffle,visited:visited)
@@ -230,19 +214,18 @@ struct StudioImport: Transferable {
                 shuffleVisited.insert(items[next].id)
             }
         }else{next=PlaybackPolicy.nextIndex(count:items.count,current:i,direction:direction,repeatMode:"Off",automatic:false)}
-        guard let next=next else {playing=false;return}
+        guard let next=next else {if automatic{playing=false};return}
         let target=items[next]
-        if automatic{prepareAutomatically(target);return}
-        endPresentation();select(target)
+        if automatic{prepareInPlace(target,resume:true,requireAutomatic:true)}
+        // Manual Previous/Next stays in full screen and keeps playing if it was playing.
+        else if presentationActive || playing{prepareInPlace(target,resume:playing,requireAutomatic:false)}
+        else{select(target)}
     }
     func remove(_ item:StudioItem) {
         do {
             guard let index=items.firstIndex(of:item) else{return}
             try persist(items.filter{$0.id != item.id})
             if selected?.id==item.id { endPresentation();selected=items.isEmpty ? nil:items[min(index,items.count-1)];restart+=1 }
-            if pendingNext?.id==item.id{pendingNext=nil}
-            if confirmedNext?.id==item.id{confirmedNext=nil}
-            if presentationCursor?.id==item.id{presentationCursor=items.isEmpty ? nil:items[min(index,items.count-1)]}
             previewed.remove(item.id);lastVisual=nil
             reset(item)
             if item.kind != .youtube,let file=url(item),FileManager.default.fileExists(atPath:file.path) {try FileManager.default.removeItem(at:file)}
@@ -269,7 +252,7 @@ struct StudioPreview:View {
         }
     }
 }
-private enum SourceGroup:String,Identifiable {case media,documents,online;var id:String{rawValue}}
+private enum SourceGroup:String,Identifiable {case media,online;var id:String{rawValue}}
 private struct SourceRow:View {
     let title:String
     let subtitle:String
@@ -310,120 +293,69 @@ private struct StudioPressStyle:ButtonStyle {
             .animation(reduced ? nil:.spring(response:0.3,dampingFraction:0.7),value:configuration.isPressed)
     }
 }
+// Projector is the stage: what is shown now, Present, and what plays next.
 struct ProjectorScreen:View {
     @ObservedObject var library:StudioLibrary
+    var openLibrary:()->Void
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var textSize
-    @State private var picker:PhotosPickerItem?
-    @State private var filePicker=false
-    @State private var photoPicker=false
-    @State private var photoOnly=false
-    @State private var types:[UTType]=[.item]
-    @State private var source:SourceGroup?
-    @State private var pendingFiles=false
-    @State private var pendingPhotos=false
-    @State private var link=""
-    @State private var busy=false
     @State private var presenting=false
-    @State private var tick=0
     var tint:Color{scheme == .dark ? glacial:Color(red:0,green:0.39,blue:0.54)}
-    @ViewBuilder private var workspacePreview:some View{
-        if let item=library.selected,let url=library.url(item) {
-            VStack(alignment:.leading,spacing:12){
-                if library.pendingNext != nil || library.confirmedNext != nil {NextPresentationChoice(library:library)}
-                if library.pendingNext==nil,let target=library.presentationTarget{
-                    let layout=textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing:8)):AnyLayout(HStackLayout(spacing:8))
-                    layout{
-                        if library.confirmedNext==nil{
-                            Button{library.confirmNext()}label:{Text("Present next").frame(maxWidth:.infinity,minHeight:44)}
-                                .buttonStyle(.bordered).disabled(!library.isPreviewed(item))
-                        }
-                        Button{library.beginPresentation();presenting=library.presentationActive}label:{
-                            Text(library.isPreviewed(target) ? "Full screen":"Preview next item").frame(maxWidth:.infinity,minHeight:44)
-                        }.buttonStyle(StudioPrimaryButtonStyle()).disabled(library.automaticPreparing)
-                    }
-                    if library.confirmedNext?.id != target.id{Text("Presentation target: \(target.name)").font(.caption).foregroundStyle(.secondary)}
-                }
-                if item.kind == .audio{
-                    if !presenting{StudioPreview(library:library,item:item,url:url).id("\(item.id)-\(library.restart)")}
-                }else{
-                    PrismPanel(title:"PREVIEW",subtitle:item.name){
-                        if !presenting{StudioPreview(library:library,item:item,url:url).id("\(item.id)-\(library.restart)")}
-                    }
-                }
-            }.id("preview")
-        }else{
-            let layout=textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:12)):AnyLayout(HStackLayout(spacing:14))
-            layout{
-                if !textSize.isAccessibilitySize{PrismGpu(enabled:!reduced && !ProcessInfo.processInfo.isLowPowerModeEnabled).frame(width:64,height:64)}
-                VStack(alignment:.leading,spacing:6){
-                    Text("Up next").font(.title2.weight(.semibold))
-                    Text("Media, documents and presentations.").font(.subheadline)
-                        .foregroundStyle(scheme == .dark ? Color(red:183.0/255,green:200.0/255,blue:221.0/255):Color(red:64.0/255,green:85.0/255,blue:111.0/255))
-                }
-                if !textSize.isAccessibilitySize{Spacer(minLength:0)}
-            }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(.thinMaterial,in:RoundedRectangle(cornerRadius:20))
-        }
-    }
     var body:some View {
-        ScrollViewReader{scroll in
         ScrollView {
             VStack(alignment:.leading,spacing:16) {
-                workspacePreview
-                Button {types=[.item];filePicker=true;tick+=1} label:{
-                    Label("Import content",systemImage:"plus").font(.headline).frame(maxWidth:.infinity,minHeight:48)
-                }.buttonStyle(StudioPrimaryButtonStyle()).disabled(busy)
-                Text("Sources").font(.title3.weight(.semibold))
-                VStack(spacing:8){
-                    SourceRow(title:"Media",subtitle:"Photos, videos and audio",symbol:"photo.on.rectangle",color:tint){source = .media;tick+=1}
-                    Divider()
-                    SourceRow(title:"Documents",subtitle:"PDF, PowerPoint, Word, Excel & more",symbol:"doc.on.doc",color:scheme == .dark ? ember:Color(red:0.48,green:0.27,blue:0.07)){source = .documents;tick+=1}
-                    Divider()
-                    SourceRow(title:"Online",subtitle:"YouTube video links",symbol:"globe",color:scheme == .dark ? Color(red:0.78,green:0.68,blue:0.98):Color(red:0.36,green:0.22,blue:0.66)){source = .online;tick+=1}
-                }.padding(14).background(.thinMaterial,in:RoundedRectangle(cornerRadius:20)).overlay(RoundedRectangle(cornerRadius:20).strokeBorder(.primary.opacity(0.12),lineWidth:1)).disabled(busy)
-                if busy {ProgressView("Importing…")}
-                if !library.message.isEmpty {Text(library.message).font(.callout)}
-                if library.selected != nil{Text("Up next").font(.title3.weight(.semibold))}
-                if library.items.isEmpty{Text("Imported content will appear here.").font(.callout).foregroundStyle(.secondary).padding(.vertical,10)}
-                QueueList(library:library,onOpen:{withAnimation(reduced ? nil:.easeInOut(duration:0.25)){scroll.scrollTo("preview",anchor:.top)}})
+                if let item=library.selected,let url=library.url(item) {
+                    if item.kind != .youtube{
+                        Button{library.beginPresentation();presenting=library.presentationActive}label:{
+                            Label("Present full screen",systemImage:"rectangle.expand.vertical").font(.headline).frame(maxWidth:.infinity,minHeight:48)
+                        }.buttonStyle(StudioPrimaryButtonStyle()).disabled(!library.canPresent)
+                        if !library.canPresent{Text("Preparing preview…").font(.caption).foregroundStyle(.secondary)}
+                    }
+                    if item.kind == .audio{
+                        if !presenting{StudioPreview(library:library,item:item,url:url).id("\(item.id)-\(library.restart)")}
+                    }else{
+                        PrismPanel(title:"NOW SHOWING",subtitle:item.name){
+                            if !presenting{StudioPreview(library:library,item:item,url:url).id("\(item.id)-\(library.restart)")}
+                        }
+                    }
+                    if !library.message.isEmpty {Text(library.message).font(.callout)}
+                    HStack{
+                        VStack(alignment:.leading,spacing:2){
+                            Text("Up next").font(.caption).foregroundStyle(.secondary)
+                            Text(library.upNext?.name ?? "End of queue").font(.headline).lineLimit(1)
+                        }
+                        Spacer(minLength:8)
+                        Button{openLibrary()}label:{Text("Queue ›").frame(minWidth:44,minHeight:44)}
+                    }.padding(.horizontal,14).padding(.vertical,6).background(.thinMaterial,in:RoundedRectangle(cornerRadius:14))
+                }else{
+                    VStack(alignment:.leading,spacing:12){
+                        let layout=textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:12)):AnyLayout(HStackLayout(spacing:14))
+                        layout{
+                            if !textSize.isAccessibilitySize{PrismGpu(enabled:!reduced && !ProcessInfo.processInfo.isLowPowerModeEnabled).frame(width:64,height:64)}
+                            VStack(alignment:.leading,spacing:6){
+                                Text("Nothing to present yet").font(.title2.weight(.semibold))
+                                Text("Add photos, videos, audio, documents or YouTube links to your library.").font(.subheadline)
+                                    .foregroundStyle(scheme == .dark ? Color(red:183.0/255,green:200.0/255,blue:221.0/255):Color(red:64.0/255,green:85.0/255,blue:111.0/255))
+                            }
+                            if !textSize.isAccessibilitySize{Spacer(minLength:0)}
+                        }
+                        Button{openLibrary()}label:{Label("Add content",systemImage:"plus").font(.headline).frame(maxWidth:.infinity,minHeight:48)}.buttonStyle(StudioPrimaryButtonStyle())
+                    }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(.thinMaterial,in:RoundedRectangle(cornerRadius:20))
+                    if !library.message.isEmpty {Text(library.message).font(.callout)}
+                }
                 Label("Physical projection unavailable on this device",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).padding(.vertical,8)
             }.padding(16)
         }
-        .onChange(of:library.pendingNext?.id){_,id in if id != nil{withAnimation(reduced ? nil:.easeInOut(duration:0.25)){scroll.scrollTo("preview",anchor:.top)}}}
-        }.onDisappear{library.playing=false}.tint(tint).sensoryFeedback(.selection,trigger:tick)
-        .sheet(item:$source,onDismiss:{
-            if pendingFiles{pendingFiles=false;filePicker=true}
-            if pendingPhotos{pendingPhotos=false;photoPicker=true}
-        }){group in
-            VStack(alignment:.leading,spacing:20){
-                HStack{Text(group.rawValue.capitalized).font(.title2.bold());Spacer();Button("Done"){source=nil}}
-                if group == .media {
-                    SourceRow(title:"Photo library",subtitle:"Choose a photo",symbol:"photo",color:tint){photoOnly=true;pendingPhotos=true;source=nil}
-                    SourceRow(title:"Videos",subtitle:"Choose a video",symbol:"film",color:tint){photoOnly=false;pendingPhotos=true;source=nil}
-                    SourceRow(title:"Audio",subtitle:"MP3, WAV, AAC, FLAC & more",symbol:"waveform",color:tint){types=[.audio];pendingFiles=true;source=nil}
-                    SourceRow(title:"Browse media files",subtitle:"Device and cloud providers",symbol:"folder",color:tint){types=[.image,.movie,.audio];pendingFiles=true;source=nil}
-                }else if group == .documents {
-                    Text("Import PDF, Word, PowerPoint, Excel, OpenDocument or text files. Preview support depends on format and device.").foregroundStyle(.secondary)
-                    Button {types=DocumentPolicy.extensions.sorted().compactMap{UTType(filenameExtension:$0)};pendingFiles=true;source=nil} label:{Label("Choose document",systemImage:"folder").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(StudioPrimaryButtonStyle())
-                }else{
-                    Text("YouTube video link").font(.headline)
-                    TextField("https://www.youtube.com/…",text:$link,prompt:Text("Paste video link").foregroundStyle(.secondary)).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().padding(12).background(.regularMaterial,in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(.primary.opacity(0.25)))
-                    Button("Add link"){do{try library.addLink(link);link="";source=nil}catch{library.message=error.localizedDescription}}.buttonStyle(StudioPrimaryButtonStyle()).disabled(link.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
-                    if !library.message.isEmpty{Text(library.message).font(.callout)}
-                    Text("Opens in YouTube. No downloads.").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength:0)
-            }.padding(24).presentationDetents([.medium,.large]).presentationDragIndicator(.visible).tint(tint)
-        }
+        .onDisappear{library.playing=false}.tint(tint)
         .onChange(of:scenePhase){_,phase in if phase != .active{library.endPresentation()}}
         .onChange(of:library.presentationActive){_,active in if !active{presenting=false}}
         .fullScreenCover(isPresented:$presenting,onDismiss:{library.endPresentation()}){
             if let item=library.selected,let url=library.url(item){
                 VStack(spacing:12){
-                    HStack{if item.kind != .audio{Text(item.name).font(.headline).lineLimit(2)};Spacer();Button("Choose next"){library.endPresentation();presenting=false};Button("Done"){library.endPresentation();presenting=false}.padding(10)}.padding(.horizontal)
-                    if library.automaticPreparing{ProgressView("Preparing next preview…").padding(8)}
+                    HStack{if item.kind != .audio{Text(item.name).font(.headline).lineLimit(2)};Spacer();Button("Done"){library.endPresentation();presenting=false}.frame(minWidth:44,minHeight:44)}.padding(.horizontal)
+                    if library.automaticPreparing{ProgressView("Preparing next item…").padding(8)}
                     if item.kind == .video{
                         StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity,maxHeight:.infinity)
                     }else{
@@ -433,6 +365,61 @@ struct ProjectorScreen:View {
                     }
                 }.padding(.vertical).background(scheme == .dark ? midnight:Color.white).tint(tint)
             }
+        }
+    }
+}
+// Library is where content is added and the queue is ordered. Tapping an item shows it on Projector.
+struct StudioLibraryScreen:View {
+    @ObservedObject var library:StudioLibrary
+    var open:()->Void
+    @Environment(\.colorScheme) private var scheme
+    @State private var picker:PhotosPickerItem?
+    @State private var filePicker=false
+    @State private var photoPicker=false
+    @State private var photoOnly=false
+    @State private var types:[UTType]=[.item]
+    @State private var sheet:SourceGroup?
+    @State private var pendingFiles=false
+    @State private var pendingPhotos=false
+    @State private var link=""
+    @State private var busy=false
+    @State private var tick=0
+    var tint:Color{scheme == .dark ? glacial:Color(red:0,green:0.39,blue:0.54)}
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:14){
+                Button{library.message="";sheet = .media;tick+=1}label:{
+                    Label("Add content",systemImage:"plus").font(.headline).frame(maxWidth:.infinity,minHeight:48)
+                }.buttonStyle(StudioPrimaryButtonStyle()).disabled(busy)
+                if busy {ProgressView("Importing…")}
+                if !library.message.isEmpty {Text(library.message).font(.callout)}
+                if library.items.isEmpty {ContentUnavailableView("Your library is empty",systemImage:"photo.on.rectangle",description:Text("Add photos, videos, audio, documents or YouTube links. Everything stays on this device.")).frame(maxWidth:.infinity)}
+                else{Text("Queue").font(.title3.weight(.semibold))}
+                QueueList(library:library,onOpen:open)
+            }.padding(16)
+        }.tint(tint).sensoryFeedback(.selection,trigger:tick)
+        .sheet(item:$sheet,onDismiss:{
+            if pendingFiles{pendingFiles=false;filePicker=true}
+            if pendingPhotos{pendingPhotos=false;photoPicker=true}
+        }){group in
+            ScrollView{
+            VStack(alignment:.leading,spacing:14){
+                HStack{Text(group == .online ? "YouTube link":"Add content").font(.title2.bold());Spacer();Button("Done"){sheet=nil}.frame(minWidth:44,minHeight:44)}
+                if group == .media {
+                    SourceRow(title:"Photos",subtitle:"Choose from your photo library",symbol:"photo",color:tint){photoOnly=true;pendingPhotos=true;sheet=nil}
+                    SourceRow(title:"Videos",subtitle:"Choose from your photo library",symbol:"film",color:tint){photoOnly=false;pendingPhotos=true;sheet=nil}
+                    SourceRow(title:"Audio",subtitle:"MP3, WAV, AAC, FLAC & more",symbol:"waveform",color:tint){types=[.audio];pendingFiles=true;sheet=nil}
+                    SourceRow(title:"Documents",subtitle:"PDF, PowerPoint, Word, Excel & more",symbol:"doc.on.doc",color:scheme == .dark ? ember:Color(red:0.48,green:0.27,blue:0.07)){types=DocumentPolicy.extensions.sorted().compactMap{UTType(filenameExtension:$0)};pendingFiles=true;sheet=nil}
+                    SourceRow(title:"YouTube link",subtitle:"Opens in the YouTube app",symbol:"globe",color:scheme == .dark ? Color(red:0.78,green:0.68,blue:0.98):Color(red:0.36,green:0.22,blue:0.66)){sheet = .online}
+                    SourceRow(title:"Browse all files",subtitle:"Device and cloud providers",symbol:"folder",color:.secondary){types=[.item];pendingFiles=true;sheet=nil}
+                }else{
+                    TextField("https://www.youtube.com/…",text:$link,prompt:Text("Paste a YouTube video link").foregroundStyle(.secondary)).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().padding(12).background(.regularMaterial,in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(.primary.opacity(0.25)))
+                    Button("Add link"){do{try library.addLink(link);link="";sheet=nil}catch{library.message=error.localizedDescription}}.buttonStyle(StudioPrimaryButtonStyle()).disabled(link.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                    if !library.message.isEmpty{Text(library.message).font(.callout)}
+                    Text("Opens in YouTube. Nothing is downloaded.").font(.caption).foregroundStyle(.secondary)
+                }
+            }.padding(24)
+            }.presentationDetents([.medium,.large]).presentationDragIndicator(.visible).tint(tint)
         }
         .fileImporter(isPresented:$filePicker,allowedContentTypes:types,allowsMultipleSelection:true){result in
             do{for url in try result.get(){do{try library.addFile(url)}catch{library.message=error.localizedDescription}}}catch{library.message=error.localizedDescription}
@@ -449,19 +436,6 @@ struct ProjectorScreen:View {
                     try library.addFile(file.url,kind:kind)
                 }catch{library.message=error.localizedDescription}
             }
-        }
-    }
-}
-struct StudioLibraryScreen:View {
-    @ObservedObject var library:StudioLibrary
-    var open:()->Void
-    var body:some View {
-        ScrollView {
-            VStack(alignment:.leading,spacing:14){
-                if library.items.isEmpty {ContentUnavailableView("Your library is empty",systemImage:"photo.on.rectangle",description:Text("Import photos, videos, audio, documents or YouTube links in Projector.")).frame(maxWidth:.infinity)}
-                QueueList(library:library,onOpen:open)
-                if !library.message.isEmpty {Text(library.message)}
-            }.padding(16)
         }
     }
 }

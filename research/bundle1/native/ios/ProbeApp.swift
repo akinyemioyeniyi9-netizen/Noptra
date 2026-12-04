@@ -79,7 +79,7 @@ struct RootView: View {
                     }.padding(.horizontal,18).padding(.vertical,10).background(scheme == .dark ? midnight : Color.white)
                     Divider()
                     Group {
-                        if tab==0 {ProjectorScreen(library:library).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled && PreviewRoute.fixture==nil {PreviewRoute.markReady("tab-0")}}}
+                        if tab==0 {ProjectorScreen(library:library,openLibrary:{chooseTab(1)}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled && PreviewRoute.fixture==nil {PreviewRoute.markReady("tab-0")}}}
                         else if tab==1 {StudioLibraryScreen(library:library,open:{tab=0}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled && PreviewRoute.fixture==nil {PreviewRoute.markReady("tab-1")}}}
                         else if checks {LabView(lab:lab)}
                         else if notes {RecordsView(lab:lab)}
@@ -119,7 +119,8 @@ struct RootView: View {
                 guard library.items.first?.id==second.id else{throw StudioError.unsupported}
                 library.move(second,1)
                 library.select(library.items[2])
-                library.cancelSelection()
+                guard library.selected?.id==library.items[2].id else{throw StudioError.unsupported}
+                library.select(first)
                 guard library.selected?.id==first.id,library.items.map(\.name)==expected else{throw StudioError.unsupported}
             }
             guard library.items.map(\.name)==expected else{throw StudioError.unsupported}
@@ -140,7 +141,7 @@ struct RootView: View {
             }
             library.save(settings,kind:target.kind,item:target)
             library.auditPlaybackAdvanced=false;library.auditAudioSignal=false
-            library.select(target);library.previewOnly()
+            library.select(target)
             PreviewRoute.auditDiagnostic("Selected fixture "+route)
             for _ in 0..<200{
                 if Task.isCancelled{return}

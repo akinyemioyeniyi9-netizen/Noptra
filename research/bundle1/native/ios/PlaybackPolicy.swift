@@ -14,11 +14,6 @@ enum PlaybackPolicy {
     static func canPresent<ID:Hashable>(id:ID,queued:[ID],previewed:Set<ID>)->Bool {
         queued.contains(id) && previewed.contains(id)
     }
-    static func presentationStart<ID:Equatable>(ids:[ID],confirmed:ID?,cursor:ID?)->Int? {
-        if let confirmed=confirmed,let index=ids.firstIndex(of:confirmed){return index}
-        if let cursor=cursor,let index=ids.firstIndex(of:cursor){return index}
-        return ids.isEmpty ? nil:0
-    }
     // Automatic progression is restricted to the current group, even after manual reordering.
     static func groupNext(groups:[String],current:Int,repeatMode:String,shuffle:Bool,visited:Set<Int> = [])->Int? {
         guard groups.indices.contains(current) else{return nil}
