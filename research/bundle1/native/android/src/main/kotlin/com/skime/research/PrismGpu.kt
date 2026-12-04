@@ -20,7 +20,7 @@ import java.nio.ByteBuffer
 import kotlin.math.sin
 
 /** Decorative only. No camera/torch calls. Owns exactly one ModelViewer per attached texture. */
-private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):TextureView(context) {
+private class PrismTexture(context:Context,private val assetName:String="prism.glb",private val ready:(Boolean)->Unit):TextureView(context) {
     private var viewer:ModelViewer?=null
     private var scheduled=false
     private var last=0L
@@ -28,6 +28,8 @@ private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):Te
     var elapsed=2600f
     var tiltX=0f
     var tiltY=0f
+    var audioAngle=0f
+    var audioEnergy=0f
     private val callback=object:Choreographer.FrameCallback {
         override fun doFrame(time:Long) {
             scheduled=false
@@ -39,7 +41,10 @@ private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):Te
                 val yaw=(1-p)*.8f+tiltY*.0174533f
                 val pitch=(1-p)*.25f+tiltX*.0174533f
                 try {
-                    m.camera.lookAt((sin(yaw.toDouble())*3.1),sin(pitch.toDouble())*3.1,3.1,0.0,0.0,0.0,0.0,1.0,0.0)
+                    if(assetName.startsWith("audio_scene_")){
+                        val angle=audioAngle.toDouble();val d=4.5-.45*audioEnergy.coerceIn(0f,1f)
+                        m.camera.lookAt(sin(angle)*d,sin(angle*.5)*.65,kotlin.math.cos(angle)*d,0.0,0.0,0.0,0.0,1.0,0.0)
+                    }else m.camera.lookAt((sin(yaw.toDouble())*3.1),sin(pitch.toDouble())*3.1,3.1,0.0,0.0,0.0,0.0,1.0,0.0)
                     m.animator?.let { a -> if(a.animationCount>0){a.applyAnimation(0,elapsed.coerceIn(0f,2600f)/1000f);a.updateBoneMatrices()} }
                     if(m.render(time) && m.progress>=1f && !drawn){drawn=true;alpha=1f;ready(true)}
                 } catch(e:Exception) {alpha=0f;ready(false);return}
@@ -67,7 +72,7 @@ private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):Te
             val li=lm.getInstance(m.light)
             lm.setDirection(li,-.36f,-.48f,-.8f)
             lm.setIntensity(li,110000f)
-            val bytes=context.assets.open("prism.glb").use{it.readBytes()}
+            val bytes=context.assets.open(assetName).use{it.readBytes()}
             val buffer=ByteBuffer.allocateDirect(bytes.size).apply{put(bytes);rewind()}
             m.loadModelGlb(buffer)
             if(m.asset==null)throw IllegalStateException("GLB not loaded")
@@ -86,5 +91,14 @@ private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):Te
         var ready by remember(enabled){mutableStateOf(false)}
         if(!ready || !enabled || !gpuAvailable)PrismMark(Modifier.fillMaxSize(),elapsed,tiltX,tiltY)
         if(enabled && gpuAvailable) AndroidView(factory={ctx->PrismTexture(ctx){ready=it}},modifier=Modifier.fillMaxSize(),update={it.elapsed=elapsed;it.tiltX=tiltX;it.tiltY=tiltY})
+    }
+}
+
+@Composable internal fun AudioGpuScene(scene:Int,angle:Float,energy:Float,modifier:Modifier=Modifier){
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val simulated=Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk",ignoreCase=true) || Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish")
+    val available=!simulated || ((context as? android.app.Activity)?.intent?.getBooleanExtra("skimeGPU",false)==true)
+    if(available)key(scene){
+        AndroidView(factory={ctx->PrismTexture(ctx,"audio_scene_"+scene+".glb"){}},modifier=modifier,update={it.audioAngle=angle;it.audioEnergy=energy})
     }
 }

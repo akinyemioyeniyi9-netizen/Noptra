@@ -40,7 +40,7 @@ using utils::EntityManager;
     FilamentAsset *_asset;
     Entity _cameraEntity, _key, _fill;
     CADisplayLink *_clock;
-    double _elapsed, _tiltX, _tiltY;
+    double _elapsed, _tiltX, _tiltY, _audioAngle, _audioEnergy;
     BOOL _attempted, _first;
 }
 + (Class)layerClass { return CAMetalLayer.class; }
@@ -61,6 +61,10 @@ using utils::EntityManager;
     _tiltX=std::clamp(std::isfinite(x)?x:0.0,-14.0,14.0);
     _tiltY=std::clamp(std::isfinite(y)?y:0.0,-14.0,14.0);
 }
+- (void)setAudioAngle:(double)angle energy:(double)energy {
+    _audioAngle=std::isfinite(angle)?angle:0;
+    _audioEnergy=std::clamp(std::isfinite(energy)?energy:0.0,0.0,1.0);
+}
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     if (!self.window) { [self stopRendering];return; }
@@ -80,7 +84,7 @@ using utils::EntityManager;
 - (void)prepareRenderer {
     _attempted=YES;
     if (!MTLCreateSystemDefaultDevice()) return;
-    NSURL *url=[NSBundle.mainBundle URLForResource:@"prism" withExtension:@"glb"];
+    NSURL *url=[NSBundle.mainBundle URLForResource:(self.audioSceneName ?: @"prism") withExtension:@"glb"];
     NSData *data=url?[NSData dataWithContentsOfURL:url]:nil;
     if (!data || data.length>1024*1024) return;
     _engine=Engine::create(Engine::Backend::METAL);
@@ -114,7 +118,12 @@ using utils::EntityManager;
     if (!_engine || !_chain || !_asset || !self.window || UIApplication.sharedApplication.applicationState!=UIApplicationStateActive) return;
     double p=_elapsed/2600.0;
     double yaw=(1-p)*.8+_tiltY*.0174532925,pitch=(1-p)*.25+_tiltX*.0174532925;
-    _camera->lookAt({std::sin(yaw)*4.2,std::sin(pitch)*4.2,4.2},{0,0,0},{0,1,0});
+    if (self.audioSceneName) {
+        double d=4.5-0.45*_audioEnergy;
+        _camera->lookAt({std::sin(_audioAngle)*d,std::sin(_audioAngle*0.5)*0.65,std::cos(_audioAngle)*d},{0,0,0},{0,1,0});
+    } else {
+        _camera->lookAt({std::sin(yaw)*4.2,std::sin(pitch)*4.2,4.2},{0,0,0},{0,1,0});
+    }
     auto animator=_asset->getInstance()->getAnimator();
     if (animator && animator->getAnimationCount()>0) {animator->applyAnimation(0,float(_elapsed/1000.0));animator->updateBoneMatrices();}
     if (_renderer->beginFrame(_chain)) {

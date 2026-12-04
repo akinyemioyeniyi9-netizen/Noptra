@@ -30,6 +30,7 @@ struct AudioVisualCanvas:View{
     @State private var elapsed=0.0
     @State private var visual=0
     var body:some View{
+        ZStack{
         Canvas{ctx,size in
             let w=size.width,h=size.height,c=CGPoint(x:w*0.5,y:h*0.37),r=min(w,h)*0.35
             let k=prefs.visualIntensity,scene=visual%12,t=elapsed
@@ -64,6 +65,10 @@ struct AudioVisualCanvas:View{
                     ctx.stroke(path,with:.color(color.opacity(0.16+k*0.28)),lineWidth:scene==5 ? 1.6:1)
                 }
             }
+        }
+        if playing && !reduced && !ProcessInfo.processInfo.isLowPowerModeEnabled && ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue{
+            AudioGpuScene(scene:visual,angle:elapsed*0.22,energy:min(1,levels.amplitude*prefs.visualIntensity)).frame(maxHeight:300).frame(maxHeight:.infinity,alignment:.top)
+        }
         }.task(id:"\(playing)-\(reduced)-\(prefs.visual)-\(prefs.rotateVisuals)"){
             visual=min(11,max(0,prefs.visual))
             guard playing,!reduced,!ProcessInfo.processInfo.isLowPowerModeEnabled else{return}

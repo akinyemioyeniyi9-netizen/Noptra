@@ -3,6 +3,11 @@ import android.media.MediaExtractor
 import android.media.MediaCodec
 import android.media.MediaFormat
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import android.os.PowerManager
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -66,8 +71,10 @@ private fun sample(file:File,positionMs:Float):AudioLevels {
         }
     }
     LaunchedEffect(playing,reduced){if(playing&&!reduced)while(true){delay(50);elapsed+=.05f}}
-    Canvas(modifier){
-        val scene=(p.visual+if(p.rotateVisuals)(elapsed/30).toInt() else 0)%12
+    val scene=(p.visual+if(p.rotateVisuals)(elapsed/30).toInt() else 0)%12
+    val power=LocalContext.current.getSystemService(android.content.Context.POWER_SERVICE) as PowerManager
+    Box(modifier){
+    Canvas(Modifier.fillMaxSize()){
         val hues=listOf(190f,150f,270f,210f,42f,180f,165f,25f,295f,225f,45f,245f)
         val hue=when(p.palette){1->190f;2->28f;3->275f;else->hues[scene]}
         val c=Offset(size.width*.5f,size.height*.35f);val r=min(size.width,size.height)*.36f
@@ -98,5 +105,9 @@ private fun sample(file:File,positionMs:Float):AudioLevels {
                 drawPath(path,color,style=Stroke(width=if(scene==5)2f else 1.3f))
             }
         }
+    }
+    if(playing&&!reduced&&!power.isPowerSaveMode&&(android.os.Build.VERSION.SDK_INT<29||power.currentThermalStatus<PowerManager.THERMAL_STATUS_SERIOUS)){
+        AudioGpuScene(scene,elapsed*.22f,levels.amplitude*p.visualIntensity,Modifier.align(Alignment.TopCenter).fillMaxWidth().height(300.dp))
+    }
     }
 }

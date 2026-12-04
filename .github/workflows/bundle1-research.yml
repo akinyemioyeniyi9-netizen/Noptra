@@ -28,6 +28,7 @@ jobs:
       - run: python research/bundle1/optics.py synthetic
       - run: python design/check_design.py
       - run: python design/test_prism_glb.py
+      - run: python design/test_audio_glb.py
   ios-probe:
     # Proven MicroAstra Intel runner pool; avoid queued arm64 macOS allocation.
     runs-on: macos-26-intel
@@ -209,6 +210,7 @@ jobs:
           command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
           python3 design/generate_launch_sound.py research/bundle1/native/android/src/main/assets/launch_signature.mp3
           python3 design/generate_prism_glb.py research/bundle1/native/android/src/main/assets/prism.glb
+          python3 design/generate_audio_glb.py research/bundle1/native/android/src/main/assets
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"

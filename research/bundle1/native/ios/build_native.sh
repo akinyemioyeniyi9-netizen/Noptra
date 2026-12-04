@@ -22,6 +22,7 @@ dist="${header%/include/filament/Engine.h}"
 command -v ffmpeg >/dev/null || brew install ffmpeg
 python3 "$root/design/generate_launch_sound.py" "$out/launch_signature.mp3"
 python3 "$root/design/generate_prism_glb.py" "$out/prism.glb"
+python3 "$root/design/generate_audio_glb.py" "$out"
 # Select correct slices by XCFramework metadata rather than guessing archive layout.
 python3 - "$dist" "$variant" "$arch" > "$tmp/libs" <<'PY'
 import pathlib,plistlib,sys
