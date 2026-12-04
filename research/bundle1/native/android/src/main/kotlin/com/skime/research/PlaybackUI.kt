@@ -83,15 +83,20 @@ import java.io.File
     kind?.let{PlaybackPreferencesSheet(library,it,close={kind=null})}
 }
 @Composable internal fun NextPresentationChoice(library:StudioLibrary){
-    library.pendingNext?.let{item->
-        Text("Present this next?",style=MaterialTheme.typography.titleMedium)
-        Text(item.name)
-        Text("Your preview opens independently. Confirm to use this item for the next on-device presentation without moving it in the queue. Physical projection is unavailable.",style=MaterialTheme.typography.bodySmall)
-        Button(onClick={library.confirmNext()},enabled=library.isPreviewed(item),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Confirm")}
-        if(!library.isPreviewed(item))Text("Preview must be available before confirming.",style=MaterialTheme.typography.bodySmall)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            TextButton(onClick={library.previewOnly()},modifier=Modifier.heightIn(min=48.dp)){Text("Preview")}
-            TextButton(onClick={library.cancelSelection()},modifier=Modifier.heightIn(min=48.dp)){Text("Cancel")}
+    val pending=library.pendingNext
+    if(pending!=null){
+        Text("Preview this content?",style=MaterialTheme.typography.titleMedium)
+        Text(pending.name)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Button(onClick={library.previewOnly()},modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("Preview")}
+            OutlinedButton(onClick={library.cancelSelection()},modifier=Modifier.heightIn(min=48.dp)){Text("Cancel")}
+        }
+    }else{
+        library.selected?.let{item->
+            if(library.confirmedNext?.id!=item.id){
+                Button(onClick={library.confirmNext()},enabled=library.isPreviewed(item),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Present next")}
+                if(!library.isPreviewed(item))Text("Preview must be available before presentation.",style=MaterialTheme.typography.bodySmall)
+            }
         }
     }
     library.confirmedNext?.let{item->

@@ -96,13 +96,14 @@ internal class StudioLibrary(context:Context) {
     }
     fun markPreviewed(item:StudioItem){if(!presentationActive&&selected?.id==item.id&&item in items)previewed=previewed+item.id}
     fun isPreviewed(item:StudioItem)=PlaybackPolicy.canPresent(item.id,items.map{it.id},previewed)
-    fun confirmNext(){val item=pendingNext ?: return;if(item !in items||!isPreviewed(item))return;confirmedNext=item;pendingNext=null;previousPreview=null}
+    fun confirmNext(){if(pendingNext!=null)return;val item=selected ?: return;if(!isPreviewed(item))return;confirmedNext=item;previousPreview=null}
     fun previewOnly(){pendingNext=null;previousPreview=null}
     fun cancelSelection(){playing=false;updateQueueSelection(previousPreview?.takeIf{it in items} ?: presentationTarget ?: items.firstOrNull());pendingNext=null;previousPreview=null}
     fun cancelNext(){confirmedNext=null}
     val presentationTarget:StudioItem?
         get()=PlaybackPolicy.presentationStart(items.map{it.id},confirmedNext?.id,presentationCursor?.id)?.let{items[it]}
     fun beginPresentation(){
+        if(pendingNext!=null)return
         val target=presentationTarget ?: return
         if(!isPreviewed(target)){select(target);return}
         playing=false;pendingNext=null;confirmedNext=null;previousPreview=null
@@ -250,7 +251,7 @@ internal class StudioLibrary(context:Context) {
             NextPresentationChoice(library)
             library.presentationTarget?.let{target->
                 Text("Presentation target: "+target.name,style=MaterialTheme.typography.bodySmall)
-                Button(onClick={library.beginPresentation();presenting=library.presentationActive},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(library.isPreviewed(target))"Full-screen presentation" else "Preview next item")}
+                Button(onClick={library.beginPresentation();presenting=library.presentationActive},enabled=library.pendingNext==null,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(library.isPreviewed(target))"Full-screen presentation" else "Preview next item")}
             }
         }
     }else{

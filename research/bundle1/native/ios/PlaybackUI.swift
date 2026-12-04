@@ -78,12 +78,16 @@ struct NextPresentationChoice:View{
     var body:some View{
         VStack(alignment:.leading,spacing:10){
             if let item=library.pendingNext{
-                Text("Present this next?").font(.headline)
+                Text("Preview this content?").font(.headline)
                 Text(item.name).font(.subheadline)
-                Text("Your preview opens independently. Confirm to use this item for the next on-device presentation, without moving it in the queue. Physical projection is unavailable.").font(.caption).foregroundStyle(.secondary)
-                Button{library.confirmNext()}label:{Label("Confirm",systemImage:"checkmark.circle").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent).disabled(!library.isPreviewed(item))
-                if !library.isPreviewed(item){Text("Preview must be available before confirming.").font(.caption).foregroundStyle(.secondary)}
-                HStack{Button("Preview"){library.previewOnly()}.frame(minHeight:44);Spacer();Button("Cancel"){library.cancelSelection()}.frame(minHeight:44)}
+                HStack(spacing:12){
+                    Button{library.previewOnly()}label:{Label("Preview",systemImage:"eye").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent)
+                    Button("Cancel"){library.cancelSelection()}.frame(minWidth:44,minHeight:44).buttonStyle(.bordered)
+                }
+            }else if let item=library.selected,library.confirmedNext?.id != item.id{
+                Button{library.confirmNext()}label:{Label("Present next",systemImage:"arrow.right.circle").frame(maxWidth:.infinity,minHeight:44)}
+                    .buttonStyle(.borderedProminent).disabled(!library.isPreviewed(item))
+                if !library.isPreviewed(item){Text("Preview must be available before presentation.").font(.caption).foregroundStyle(.secondary)}
             }
             if let item=library.confirmedNext{
                 HStack{

@@ -130,8 +130,8 @@ struct StudioImport: Transferable {
     func markPreviewed(_ item:StudioItem){if !presentationActive,selected?.id==item.id,items.contains(item){if !previewed.contains(item.id){previewed.insert(item.id)}}}
     func isPreviewed(_ item:StudioItem)->Bool{PlaybackPolicy.canPresent(id:item.id,queued:items.map(\.id),previewed:previewed)}
     func confirmNext(){
-        guard let item=pendingNext,items.contains(item),isPreviewed(item) else{return}
-        confirmedNext=item;pendingNext=nil;previousPreview=nil
+        guard pendingNext == nil,let item=selected,isPreviewed(item) else{return}
+        confirmedNext=item;previousPreview=nil
     }
     func previewOnly(){pendingNext=nil;previousPreview=nil}
     func cancelSelection(){playing=false;selected=previousPreview.flatMap{items.contains($0) ? $0:nil} ?? presentationTarget ?? items.first;restart+=1;pendingNext=nil;previousPreview=nil}
@@ -141,7 +141,7 @@ struct StudioImport: Transferable {
         return items[index]
     }
     func beginPresentation(){
-        guard let target=presentationTarget else{return}
+        guard pendingNext == nil,let target=presentationTarget else{return}
         guard isPreviewed(target) else{select(target);return}
         playing=false;pendingNext=nil;confirmedNext=nil;previousPreview=nil
         presentationCursor=target;selected=target;restart+=1;presentationActive=true
@@ -258,7 +258,7 @@ struct ProjectorScreen:View {
                         NextPresentationChoice(library:library)
                         if let target=library.presentationTarget{
                             Text("Presentation target: \(target.name)").font(.caption).foregroundStyle(.secondary)
-                            Button {library.beginPresentation();presenting=library.presentationActive} label:{Label(library.isPreviewed(target) ? "Full-screen presentation":"Preview next item",systemImage:library.isPreviewed(target) ? "arrow.up.left.and.arrow.down.right":"eye").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent)
+                            Button {library.beginPresentation();presenting=library.presentationActive} label:{Label(library.isPreviewed(target) ? "Full-screen presentation":"Preview next item",systemImage:library.isPreviewed(target) ? "arrow.up.left.and.arrow.down.right":"eye").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent).disabled(library.pendingNext != nil)
                         }
                     }.id("preview")
                 }else{
