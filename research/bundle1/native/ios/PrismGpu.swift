@@ -1,5 +1,5 @@
 import SwiftUI
-#if LUMIT_FILAMENT
+#if SKYME_FILAMENT
 private struct FilamentPrism: UIViewRepresentable {
     var elapsed:Double
     var tiltX:Double
@@ -28,7 +28,7 @@ struct PrismGpu:View {
     var body:some View {
         ZStack {
             if !ready || !enabled {PrismMark(elapsed:elapsed)}
-            #if LUMIT_FILAMENT
+            #if SKYME_FILAMENT
             if enabled {FilamentPrism(elapsed:elapsed,tiltX:tiltX,tiltY:tiltY,ready:{ready=true})}
             #endif
         }.onChange(of:enabled){_,_ in ready=false}

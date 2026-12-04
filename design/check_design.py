@@ -26,14 +26,14 @@ print("Design token contrast and logo geometry checks passed")
 import plistlib
 native=p.parent/"research/bundle1/native"
 manifest=ET.parse(native/"android/src/main/AndroidManifest.xml").getroot()
-assert manifest.find("application").attrib["{http://schemas.android.com/apk/res/android}label"]=="Lumit"
+assert manifest.find("application").attrib["{http://schemas.android.com/apk/res/android}label"]=="Skyme"
 with (native/"ios/Info.plist").open("rb") as f:
     info=plistlib.load(f)
-assert info["CFBundleDisplayName"]=="Lumit" and info["CFBundleExecutable"]=="LumitProbe"
+assert info["CFBundleDisplayName"]=="Skyme" and info["CFBundleExecutable"]=="SkymeProbe"
 for rel in ("android/src/main/kotlin/com/optovox/research/BrandUI.kt","android/src/main/kotlin/com/optovox/research/MainActivity.kt","ios/BrandUI.swift","ios/ProbeApp.swift"):
     source=(native/rel).read_text()
     assert "Optovox" not in source and "OPTOVOX" not in source,rel
 for rel in ("android/src/main/kotlin/com/optovox/research/BrandUI.kt","ios/BrandUI.swift"):
     source=(native/rel).read_text()
-    assert '"Lu"' in source and '"mit"' in source,rel
-print("Lumit public brand consistency checks passed")
+    assert '"Sky"' in source and '"me"' in source,rel
+print("Skyme public brand consistency checks passed")

@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
-  <key>CFBundleDisplayName</key><string>Lumit</string>
-  <key>CFBundleExecutable</key><string>LumitProbe</string>
+  <key>CFBundleDisplayName</key><string>Skyme</string>
+  <key>CFBundleExecutable</key><string>SkymeProbe</string>
   <key>CFBundleIdentifier</key><string>com.optovox.research.probe</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleName</key><string>LumitProbe</string>
+  <key>CFBundleName</key><string>SkymeProbe</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.3.0</string>
   <key>CFBundleVersion</key><string>3</string>

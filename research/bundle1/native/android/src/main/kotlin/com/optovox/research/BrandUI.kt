@@ -68,8 +68,8 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
 }
 @Composable internal fun PrismWordmark(modifier:Modifier=Modifier,color:Color=Color.White) {
     Text(buildAnnotatedString {
-        withStyle(SpanStyle(fontWeight=FontWeight.Light)){append("Lu")}
-        withStyle(SpanStyle(fontWeight=FontWeight.ExtraBold)){append("mit")}
+        withStyle(SpanStyle(fontWeight=FontWeight.Light)){append("Sky")}
+        withStyle(SpanStyle(fontWeight=FontWeight.ExtraBold)){append("me")}
     },modifier=modifier,color=color,fontSize=34.sp,letterSpacing=1.6.sp)
 }
 @Composable internal fun OpticalDepth(modifier:Modifier=Modifier,frozen:Boolean=false) {
@@ -126,7 +126,7 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
         OpticalDepth(Modifier.matchParentSize(),frozen)
         Column(Modifier.fillMaxWidth().padding(22.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                Text("LUMIT / R&D",color=Glacial,fontSize=11.sp,letterSpacing=2.sp,fontWeight=FontWeight.SemiBold)
+                Text("SKYME / R&D",color=Glacial,fontSize=11.sp,letterSpacing=2.sp,fontWeight=FontWeight.SemiBold)
                 Text("RESEARCH",color=Glacial,fontSize=11.sp,fontWeight=FontWeight.Bold)
             }
             val drag=if(frozen)Modifier else Modifier.pointerInput(Unit){
@@ -171,7 +171,7 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
     Box(modifier.fillMaxWidth().clip(shape).background(Midnight).border(1.dp,Brush.linearGradient(listOf(Glacial.copy(alpha=.5f),Color.Transparent,Ember.copy(alpha=.3f))),shape)){
         OpticalDepth(Modifier.matchParentSize(),frozen)
         Column(Modifier.fillMaxWidth().padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            Text("LUMIT / ARCHIVE",color=Glacial,fontSize=12.sp,letterSpacing=2.sp)
+            Text("SKYME / ARCHIVE",color=Glacial,fontSize=12.sp,letterSpacing=2.sp)
             PrismMark(Modifier.size(66.dp))
             Text("Research journal",color=Color.White,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
             Text("$count local observations",color=Color(0xFFBFCFE7))
