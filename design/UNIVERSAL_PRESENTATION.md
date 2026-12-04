@@ -4,6 +4,12 @@ Product headline: **Up next** Supporting copy: Media, documents and presentation
 
 The grouped entry architecture separates content types (Media, Documents, Online) from locations (native system file picker and installed cloud providers). The original transparent Filament launcher is retained. Compact brand lockup, spring press feedback, grouped sheets, recent content, and fixed navigation replace the oversized hero and tile grid. Device checks and observations remain in Advanced diagnostics; no research copy in ordinary navigation.
 
+## Queue ordering and manual overrides
+
+New imports insert immediately after the last queued item of the matching group. Images group together regardless of extension; audio and video each form their own group. Documents use exact case-insensitive extensions (PDF with PDF, DOCX with DOCX, DOC separate from DOCX, PPT separate from PPTX, etc.). YouTube links form a separate online group. A newly encountered group is appended. Within a group, new imports retain successful import order; an existing manual order is not globally sorted or reset on import or relaunch. Users can move individual items across groups, remove them with confirmation, and select any item. Importing does not interrupt the currently selected item or automatically enable playback. Queue order is distinct from user-controlled automatic advancement, timing, repeat and shuffle.
+
+Both native policy tests cover interleaved imports, case-insensitive document extension matching, distinct legacy/modern document extensions, empty queues, new groups and manually split groups. Native runtime validation of import persistence and controls remains required.
+
 ## Document support, not a fidelity guarantee
 Both platforms import PDF, PPT/PPTX/PPS/PPSX, DOC/DOCX, XLS/XLSX, CSV, ODT/ODP/ODS, TXT/RTF/MD into a private local library. Native file providers determine available sources; Skime has no dedicated cloud account integration. Per-file import limit 250 MB. No macros or scripts execute.
 

@@ -116,6 +116,12 @@ internal class StudioLibrary(context:Context) {
         if(item.kind==MediaKind.YOUTUBE || File(item.location).name!=item.location)return null
         return File(folder,item.location)
     }
+    private fun group(item:StudioItem)=PlaybackPolicy.queueGroup(item.kind.name,if(item.kind==MediaKind.DOCUMENT)File(item.location).extension else "")
+    private fun queueWith(item:StudioItem):List<StudioItem> {
+        val next=items.toMutableList()
+        next.add(PlaybackPolicy.insertionIndex(items.map{group(it)},group(item)),item)
+        return next
+    }
     suspend fun addFile(uri:Uri) {
         val item=withContext(Dispatchers.IO) {
             require(uri.scheme=="content"){"Choose a local media or document file"}
@@ -154,12 +160,12 @@ internal class StudioLibrary(context:Context) {
                 StudioItem(id,displayName.take(120).ifBlank{kind.name.lowercase().replaceFirstChar{it.uppercase()}},kind,dest.name)
             }catch(e:Exception){dest.delete();throw e}
         }
-        try { persist(items+item);if(selected==null)updateQueueSelection(item);message="" }catch(e:Exception){file(item)?.delete();throw e}
+        try { persist(queueWith(item));if(selected==null)updateQueueSelection(item);message="" }catch(e:Exception){file(item)?.delete();throw e}
     }
     fun addLink(input:String) {
         val url=VideoLinks.canonical(input) ?: error("Enter a valid YouTube video link")
         val item=StudioItem(UUID.randomUUID().toString(),"YouTube video",MediaKind.YOUTUBE,url)
-        persist(items+item);if(selected==null)updateQueueSelection(item);message=""
+        persist(queueWith(item));if(selected==null)updateQueueSelection(item);message=""
     }
     fun remove(item:StudioItem){
         try{val index=items.indexOf(item);if(index<0)return;persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;updateQueueSelection(items.getOrNull(index.coerceAtMost(items.lastIndex)))};reset(item);file(item)?.let{if(it.exists()&&!it.delete())message="Removed from queue; local copy cleanup failed"}}catch(e:Exception){message=e.message.orEmpty()}

@@ -68,6 +68,14 @@ struct StudioImport: Transferable {
         try JSONEncoder().encode(next).write(to:index,options:.atomic)
         items=next
     }
+    private func group(_ item:StudioItem)->String {
+        PlaybackPolicy.queueGroup(kind:item.kind.rawValue,fileExtension:item.kind == .document ? URL(fileURLWithPath:item.location).pathExtension:"")
+    }
+    private func queueWith(_ item:StudioItem)->[StudioItem] {
+        var next=items
+        next.insert(item,at:PlaybackPolicy.insertionIndex(groups:items.map{group($0)},incoming:group(item)))
+        return next
+    }
     func addFile(_ source:URL,kind hint:MediaKind?=nil) throws {
         let accessed=source.startAccessingSecurityScopedResource()
         defer { if accessed { source.stopAccessingSecurityScopedResource() } }
@@ -88,13 +96,13 @@ struct StudioImport: Transferable {
         try FileManager.default.copyItem(at:source,to:dest)
         let title=hint == nil ? String(source.lastPathComponent.prefix(120)) : (kind == .photo ? "Photo \(items.count+1)" : "Video \(items.count+1)")
         let item=StudioItem(id:id,name:title,kind:kind,location:name)
-        do { try persist(items+[item]);if selected == nil {selected=item};message="" }
+        do { try persist(queueWith(item));if selected == nil {selected=item};message="" }
         catch { try? FileManager.default.removeItem(at:dest);throw error }
     }
     func addLink(_ text:String) throws {
         guard let url=VideoLinks.youtubeURL(text) else { throw StudioError.invalidLink }
         let item=StudioItem(id:UUID(),name:"YouTube video",kind:.youtube,location:url.absoluteString)
-        try persist(items+[item]);if selected == nil {selected=item};message=""
+        try persist(queueWith(item));if selected == nil {selected=item};message=""
     }
     func preferences(_ item:StudioItem)->PlaybackPreferences {overrides[item.id.uuidString] ?? defaults[item.kind.rawValue] ?? PlaybackPreferences()}
     func global(_ kind:MediaKind)->PlaybackPreferences {defaults[kind.rawValue] ?? PlaybackPreferences()}

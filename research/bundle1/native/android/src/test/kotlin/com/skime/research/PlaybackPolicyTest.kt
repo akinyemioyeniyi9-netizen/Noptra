@@ -10,6 +10,25 @@ class PlaybackPolicyTest {
   assertEquals(0,PlaybackPolicy.nextIndex(3,1,-1,"One",false))
   assertFalse(PlaybackPreferences().automatic)
  }
+ @Test fun groupedImportOrder(){
+  fun group(kind:String,ext:String)=PlaybackPolicy.queueGroup(kind,ext)
+  assertEquals(group("PHOTO","jpg"),group("PHOTO","png"))
+  assertEquals(group("AUDIO","mp3"),group("AUDIO","wav"))
+  assertEquals(group("VIDEO","mp4"),group("VIDEO","mov"))
+  assertEquals(group("DOCUMENT","PDF"),group("document","pdf"))
+  assertNotEquals(group("DOCUMENT","doc"),group("DOCUMENT","docx"))
+  assertNotEquals(group("DOCUMENT","ppt"),group("DOCUMENT","pptx"))
+  val inputs=listOf("photo" to "jpg","audio" to "mp3","document" to "PDF","video" to "mp4","photo" to "png","document" to "docx","audio" to "wav","document" to "pdf","video" to "mov","document" to "pptx","document" to "DOCX","youtube" to "","document" to "pptx")
+  val groups=mutableListOf<String>();val ids=mutableListOf<Int>()
+  inputs.forEachIndexed{id,(kind,ext)->
+    val key=group(kind,ext);val index=PlaybackPolicy.insertionIndex(groups,key)
+    groups.add(index,key);ids.add(index,id)
+  }
+  assertEquals(listOf(0,4,1,6,2,7,3,8,5,10,9,12,11),ids)
+  assertEquals(0,PlaybackPolicy.insertionIndex(emptyList(),"photo"))
+  assertEquals(3,PlaybackPolicy.insertionIndex(listOf("photo","audio","photo","video"),"photo"))
+  assertEquals(2,PlaybackPolicy.insertionIndex(listOf("photo","audio"),"document:pdf"))
+ }
  @Test fun durationAndFormats(){
   assertEquals(1.0,PlaybackPolicy.duration(0.0),0.0)
   assertEquals(3600.0,PlaybackPolicy.duration(5000.0),0.0)

@@ -2,6 +2,16 @@ package com.skime.research
 internal object PlaybackPolicy {
     val audioExtensions=setOf("mp3","wav","wave","aac","m4a","flac","ogg","oga","aiff","aif","opus","caf")
     val visualNames=listOf("Liquid Prism","Aurora","Nebula","Pulse","Particle Flow","Crystal","Wavefield","Solar","Kaleidoscope","Abyss","Silk","Infinity")
+    // Exact document extensions form separate groups, media uses the broad category.
+    fun queueGroup(kind:String,fileExtension:String):String {
+        val category=kind.lowercase(java.util.Locale.ROOT)
+        return if(category=="document")"document:"+fileExtension.lowercase(java.util.Locale.ROOT) else category
+    }
+    // Existing manual order is not reset by imports or app restarts.
+    fun insertionIndex(groups:List<String>,incoming:String):Int {
+        val last=groups.lastIndexOf(incoming)
+        return if(last<0)groups.size else last+1
+    }
     fun nextIndex(count:Int,current:Int,direction:Int,repeatMode:String,automatic:Boolean):Int? {
         if(count<=0||current !in 0 until count)return null
         if(automatic&&repeatMode=="One")return current

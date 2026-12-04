@@ -33,6 +33,24 @@ import Foundation
         precondition(PlaybackPolicy.duration(0)==1 && PlaybackPolicy.duration(4000)==3600)
         precondition(PlaybackPolicy.visualNames.count==12 && PlaybackPolicy.audioExtensions.contains("mp3"))
         precondition(!PlaybackPreferences().automatic)
+        let group=PlaybackPolicy.queueGroup
+        precondition(group("photo","jpg")==group("photo","png"))
+        precondition(group("audio","mp3")==group("audio","wav"))
+        precondition(group("video","mp4")==group("video","mov"))
+        precondition(group("document","PDF")==group("document","pdf"))
+        precondition(group("document","doc") != group("document","docx"))
+        precondition(group("document","ppt") != group("document","pptx"))
+        let imported=[("photo","jpg"),("audio","mp3"),("document","PDF"),("video","mp4"),("photo","png"),("document","docx"),("audio","wav"),("document","pdf"),("video","mov"),("document","pptx"),("document","DOCX"),("youtube",""),("document","pptx")]
+        var groups:[String]=[]
+        var ids:[Int]=[]
+        for (id,entry) in imported.enumerated(){
+            let key=group(entry.0,entry.1),index=PlaybackPolicy.insertionIndex(groups:groups,incoming:key)
+            groups.insert(key,at:index);ids.insert(id,at:index)
+        }
+        precondition(ids == [0,4,1,6,2,7,3,8,5,10,9,12,11])
+        precondition(PlaybackPolicy.insertionIndex(groups:[],incoming:"photo")==0)
+        precondition(PlaybackPolicy.insertionIndex(groups:["photo","audio","photo","video"],incoming:"photo")==3)
+        precondition(PlaybackPolicy.insertionIndex(groups:["photo","audio"],incoming:"document:pdf")==2)
         print("Swift safety, brand, document, playback and queue policy assertions passed")
     }
 }

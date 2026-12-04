@@ -2,6 +2,15 @@ import Foundation
 enum PlaybackPolicy {
     static let audioExtensions:Set<String> = ["mp3","wav","wave","aac","m4a","flac","ogg","oga","aiff","aif","opus","caf"]
     static let visualNames=["Liquid Prism","Aurora","Nebula","Pulse","Particle Flow","Crystal","Wavefield","Solar","Kaleidoscope","Abyss","Silk","Infinity"]
+    // Media groups share a category; documents are grouped by exact, case-insensitive extension.
+    static func queueGroup(kind:String, fileExtension:String)->String {
+        let category=kind.lowercased()
+        return category == "document" ? "document:"+fileExtension.lowercased():category
+    }
+    // Preserve the existing manual order. Insert immediately after the last matching item.
+    static func insertionIndex(groups:[String],incoming:String)->Int {
+        groups.lastIndex(of:incoming).map{$0+1} ?? groups.count
+    }
     static func nextIndex(count:Int,current:Int,direction:Int,repeatMode:String,automatic:Bool)->Int? {
         guard count>0,current>=0,current<count else{return nil}
         if automatic && repeatMode=="One"{return current}
