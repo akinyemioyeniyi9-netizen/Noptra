@@ -12,6 +12,16 @@ import Foundation
         precondition(PrismMotion.core(1000)==0 && PrismMotion.word(1500)==0)
         for j in 0..<6 { precondition(PrismMotion.blade(2600,j)==1) }
         precondition(PrismMotion.word(2600)==1 && PrismMotion.phase(.nan,0,1)==0)
-        print("Swift safety and brand motion assertions passed")
+        precondition(abs(ProjectorGeometry.widthCM-30.99)<0.05)
+        precondition(abs(ProjectorGeometry.heightCM-17.43)<0.05)
+        precondition(ProjectorGeometry.horizontalFOV(20)>ProjectorGeometry.horizontalFOV(50))
+        let expected="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        for input in [expected,"https://youtu.be/dQw4w9WgXcQ?si=abc","https://www.youtube.com/shorts/dQw4w9WgXcQ"] {
+            precondition(VideoLinks.youtubeURL(input)?.absoluteString==expected)
+        }
+        for input in ["http://youtu.be/dQw4w9WgXcQ","https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ","https://user@youtube.com/watch?v=dQw4w9WgXcQ","https://youtu.be/abc","https://www.youtube.com:444/watch?v=dQw4w9WgXcQ"] {
+            precondition(VideoLinks.youtubeURL(input)==nil)
+        }
+        print("Swift safety, brand motion, media link and target geometry assertions passed")
     }
 }

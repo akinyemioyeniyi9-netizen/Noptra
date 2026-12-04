@@ -34,6 +34,10 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
     @StateObject private var lab = OpticalLab()
+    @StateObject private var library = StudioLibrary()
+    @State private var checks = false
+    @State private var notes = false
+    @Environment(\.colorScheme) private var scheme
     @AppStorage("skime.launchSoundEnabled") private var launchSoundEnabled = false
     @State private var launchPlayer: AVAudioPlayer?
     @State private var soundAttempted = false
@@ -46,15 +50,39 @@ struct RootView: View {
                     .onAppear { startLaunchSound() }.task { try? await Task.sleep(for:.seconds(2)); if !Task.isCancelled { PreviewRoute.markReady("launch") } }
                     .onDisappear { stopLaunchSound() }
             } else {
-                TabView(selection:Binding(get:{tab},set:{next in if next != tab {lab.stop("Left laboratory");tab=next}})) {
-                    NavigationStack { LabView(lab:lab).task { try? await Task.sleep(for:.seconds(2)); if !Task.isCancelled { PreviewRoute.markReady("tab-0") } } }.tabItem { Label("Laboratory",systemImage:"lightbulb") }.tag(0)
-                    NavigationStack { RecordsView(lab:lab).task { try? await Task.sleep(for:.seconds(2)); if !Task.isCancelled { PreviewRoute.markReady("tab-1") } } }.tabItem { Label("Records",systemImage:"list.bullet.rectangle") }.tag(1)
-                    NavigationStack { AboutView().task { try? await Task.sleep(for:.seconds(2)); if !Task.isCancelled { PreviewRoute.markReady("tab-2") } } }.tabItem { Label("About",systemImage:"info.circle") }.tag(2)
-                }.safeAreaInset(edge:.bottom,spacing:0) {
+                VStack(spacing:0) {
+                    HStack {
+                        if tab==2 && (checks || notes) {Button {lab.stop("Left device checks");checks=false;notes=false} label:{Image(systemName:"chevron.left").frame(width:44,height:44)}}
+                        Text(tab==0 ? "Skime" : tab==1 ? "Library" : checks ? "Device checks" : notes ? "Observations" : "Settings").font(.title2.bold())
+                        Spacer()
+                    }.padding(.horizontal,18).padding(.vertical,10).background(scheme == .dark ? midnight : Color.white)
+                    Divider()
+                    Group {
+                        if tab==0 {ProjectorScreen(library:library).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled {PreviewRoute.markReady("tab-0")}}}
+                        else if tab==1 {StudioLibraryScreen(library:library,open:{tab=0}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled {PreviewRoute.markReady("tab-1")}}}
+                        else if checks {LabView(lab:lab)}
+                        else if notes {RecordsView(lab:lab)}
+                        else {AboutView(openChecks:{checks=true},openNotes:{notes=true}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled {PreviewRoute.markReady("tab-2")}}}
+                    }.frame(maxWidth:.infinity,maxHeight:.infinity)
                     if lab.engaged {
-                        Button { lab.stop("Manual stop") } label: { Label("STOP LIGHT",systemImage:"stop.fill").font(.headline).frame(maxWidth:.infinity,minHeight:48) }.buttonStyle(.borderedProminent).tint(.red).padding(.horizontal,16).padding(.vertical,8).background(.regularMaterial)
+                        Button {lab.stop("Manual stop")} label:{Label("STOP LIGHT",systemImage:"stop.fill").font(.headline).frame(maxWidth:.infinity,minHeight:48)}.buttonStyle(.borderedProminent).tint(.red).padding(8)
                     }
-                }
+                    Divider()
+                    HStack(spacing:0) {
+                        ForEach(0..<3){n in
+                            Button {
+                                if tab != n {lab.stop("Left device checks")}
+                                checks=false;notes=false;tab=n
+                            } label:{
+                                VStack(spacing:4){
+                                    Image(systemName:["play.rectangle","photo.on.rectangle","gearshape"][n]).font(.title3)
+                                    Text(["Projector","Library","Settings"][n]).font(.caption).lineLimit(1).minimumScaleFactor(0.75)
+                                }.frame(maxWidth:.infinity,minHeight:52).foregroundStyle(tab==n ? (scheme == .dark ? glacial : Color(red:0,green:0.39,blue:0.54)) : Color.primary)
+                            }.buttonStyle(.plain).accessibilityAddTraits(tab==n ? .isSelected : [])
+                        }
+                    }.padding(.horizontal,8).padding(.vertical,6).background(scheme == .dark ? midnight : Color.white)
+                }.background(scheme == .dark ? midnight : Color(red:243.0/255,green:247.0/255,blue:252.0/255))
+
             }
         }
         .onChange(of:phase) { _, new in if new != .active { stopLaunchSound(); lab.stop("Application inactive") } }
@@ -91,10 +119,8 @@ struct LabView: View {
     var accent: Color { scheme == .dark ? optical : Color(red:0,green:101/255,blue:138/255) }
     var body: some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:20) {
-                InstrumentHero(frozen:reduced || lab.engaged || scenePhase != .active || ProcessInfo.processInfo.isLowPowerModeEnabled)
-                    .scaleEffect(entered || reduced || lab.engaged ? 1 : 0.96)
-                    .opacity(entered || reduced || lab.engaged ? 1 : 0.78)
+            VStack(alignment:.leading,spacing:14) {
+                Text("Device checks do not project media.").font(.callout)
                 PrismPanel(title:"01 / LIVE STATE",subtitle:"Instrument status") {
                     Text(lab.status).font(.headline).accessibilityLabel("Light state: \(lab.status)")
                 }
@@ -113,7 +139,7 @@ struct LabView: View {
                     }.controlSize(.large)
                     Text("15-second maximum · 30-second cooldown · no automatic restart").font(.caption)
                 }
-                PrismPanel(title:"03 / OBSERVATION",subtitle:"Research journal") {
+                PrismPanel(title:"03 / OBSERVATION",subtitle:"Observations") {
                 Stepper("Distance: \(lab.distance) cm",value:$lab.distance,in:5...50).disabled(lab.engaged)
                 TextField("Describe observed pattern",text:$note,axis:.vertical).lineLimit(3...5).disabled(lab.engaged)
                 Button("Save observation") { lab.save(note); note="" }.buttonStyle(.bordered).disabled(lab.engaged || note.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
@@ -122,7 +148,7 @@ struct LabView: View {
                 Text(lab.capability).font(.footnote).textSelection(.enabled)
                 Button("Refresh capabilities") { lab.refresh() }.disabled(lab.engaged)
                 }
-            }.padding(20)
+            }.padding(16)
         }.background(scheme == .dark ? midnight:Color(red:243.0/255,green:247.0/255,blue:252.0/255)).navigationTitle("Skime")
         .onAppear { lab.refresh(); if reduced || ProcessInfo.processInfo.isLowPowerModeEnabled {entered=true} else { withAnimation(.easeOut(duration:0.38)) {entered=true} } }.onDisappear { lab.stop("Left laboratory"); entered=false }
     }
@@ -140,7 +166,7 @@ struct RecordsView: View {
                     midnight
                     OpticalDepth(frozen:reduced || lab.engaged || ProcessInfo.processInfo.isLowPowerModeEnabled)
                     VStack(alignment:.leading,spacing:12) {
-                        Text("SKIME / ARCHIVE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(glacial)
+                        Text("SKIME / NOTES").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(glacial)
                         Image(systemName:"waveform.path").font(.system(size:42,weight:.light)).foregroundStyle(glacial).accessibilityHidden(true)
                         Text("Research journal").font(.largeTitle.bold()).foregroundStyle(.white)
                         Text("\(lab.records.count) local observations").foregroundStyle(.white.opacity(0.85))
@@ -148,7 +174,7 @@ struct RecordsView: View {
                 }.clipShape(RoundedRectangle(cornerRadius:26)).opacity(entered || reduced ? 1 : 0.78).scaleEffect(entered || reduced ? 1 : 0.97)
                 PrismPanel(title:"LOCAL RECORDS",subtitle:"Observation archive") {
                     Text("Local user observations, not calibrated measurements.").foregroundStyle(.secondary)
-                    if lab.records.isEmpty { ContentUnavailableView("No observations",systemImage:"waveform.path",description:Text("Save an observation in the laboratory to begin your research journal.")) }
+                    if lab.records.isEmpty { ContentUnavailableView("No observations",systemImage:"waveform.path",description:Text("Save an observation in the device checks to begin your observations.")) }
                     else {
                         ShareLink(item:lab.records.joined(separator:"\n\n")) { Label("Share observations",systemImage:"square.and.arrow.up") }.buttonStyle(.bordered)
                         Button("Delete all observations",role:.destructive) { lab.clear() }.buttonStyle(.bordered)
@@ -163,6 +189,8 @@ struct RecordsView: View {
     }
 }
 struct AboutView: View {
+    var openChecks:()->Void
+    var openNotes:()->Void
     @AppStorage("skime.launchSoundEnabled") private var launchSoundEnabled = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -174,15 +202,17 @@ struct AboutView: View {
                     PrismWordmark()
                     Text("Inspired by the Scots word skime, a gleam or flash of light. Six prismatic blades converge around an open aperture.")
                 }
-                PrismPanel(title:"RESEARCH INTEGRITY",subtitle:"What Skime does") {
-                    Text("Skime is an optical research platform. This laboratory controls only the documented steady torch. A capability report, screen graphic or observation is not proof of physical image projection.")
+                PrismPanel(title:"OUTPUT",subtitle:"Device capability") {
+                    Text("On-device media preview is available. Physical image projection is not established on this phone.")
+                    Button("Device checks",action:openChecks).buttonStyle(.bordered)
+                    Button("Device observations",action:openNotes).buttonStyle(.bordered)
                 }
                 PrismPanel(title:"EXPERIENCE",subtitle:"Launch sound") {
                     Toggle("Signature launch sound",isOn:$launchSoundEnabled)
                     Text("Optional stereo sound on the next launch. Respects silent mode and reduced motion.").font(.caption).foregroundStyle(.secondary)
                 }
                 PrismPanel(title:"LOCAL BY DESIGN",subtitle:"Privacy") {
-                    Text("No account, networking, camera capture or personal content required. Observations are stored locally and shared only by you.")
+                    Text("Media is stored locally. YouTube opens in an external player only when requested. No account required.")
                 }
             }.padding(20)
         }.background(scheme == .dark ? midnight:Color(red:243.0/255,green:247.0/255,blue:252.0/255)).navigationTitle("About")
