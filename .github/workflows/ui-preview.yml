@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: optovox-visual-${{ github.ref }}
+  group: lumit-visual-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   ios-screens:
@@ -107,18 +107,28 @@ jobs:
           yes | "$manager" --sdk_root="$sdk" --licenses >/dev/null || true
           "$manager" --sdk_root="$sdk" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
           echo no | "$(dirname "$manager")/avdmanager" create avd -n lumit -k "system-images;android-35;google_apis;x86_64" -d pixel_7 --force
-          nohup "$sdk/emulator/emulator" -avd lumit -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          out="$RUNNER_TEMP/android-screens";mkdir -p "$out"
           adb="$sdk/platform-tools/adb"
-          timeout 360 "$adb" wait-for-device
+          "$adb" start-server
+          "$sdk/emulator/emulator" -version
+          "$sdk/emulator/emulator" -accel-check
+          export ANDROID_SERIAL=emulator-5554
+          nohup "$sdk/emulator/emulator" -avd lumit -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader -memory 3072 > "$out/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
           ready=0
-          for i in $(seq 1 90); do if [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then ready=1;break;fi;sleep 4;done
-          [ "$ready" = 1 ] || { tail -80 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          for i in $(seq 1 120); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then tail -100 "$out/emulator.log"; exit 1; fi
+            if [ "$(timeout 5 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then ready=1;break;fi
+            if (( i % 15 == 0 )); then "$adb" devices -l; tail -10 "$out/emulator.log"; fi
+            sleep 4
+          done
+          [ "$ready" = 1 ] || { "$adb" devices -l; tail -100 "$out/emulator.log"; exit 1; }
           "$adb" shell input keyevent 82
           "$adb" install -r research/bundle1/native/android/build/outputs/apk/debug/*.apk
           id=com.optovox.research.probe
           act="$id/com.optovox.research.MainActivity"
-          out="$RUNNER_TEMP/android-screens";mkdir -p "$out"
-          cap() { local name="$1";shift;"$adb" shell am force-stop "$id";"$adb" shell am start -W -n "$act" "$@";sleep 5;"$adb" exec-out screencap -p > "$out/$name.png"; }
+          cap() { local name="$1";shift;"$adb" shell am force-stop "$id";"$adb" shell am start -W -n "$act" "$@";sleep 5;"$adb" shell dumpsys activity activities | grep -F "$id" >/dev/null;"$adb" exec-out screencap -p > "$out/$name.png"; test -s "$out/$name.png"; }
           "$adb" shell settings put global animator_duration_scale 1
           "$adb" shell cmd uimode night yes
           for ms in 600 1300 2300; do cap "launch-${ms}ms" --ei lumitFrame "$ms";done
