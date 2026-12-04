@@ -97,12 +97,12 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
         }
     }
 }
-@Composable internal fun PrismLaunch(onFinish:()->Unit) {
+@Composable internal fun PrismLaunch(fixedFrame:Float?=null,onFinish:()->Unit) {
     val clock=remember{Animatable(0f)}
-    LaunchedEffect(Unit){clock.animateTo(2600f,tween(2600,easing=LinearEasing));onFinish()}
-    val t=clock.value;val word=PrismMotion.word(t)
+    LaunchedEffect(fixedFrame){if(fixedFrame==null){clock.animateTo(2600f,tween(2600,easing=LinearEasing));onFinish()}}
+    val t=fixedFrame ?: clock.value;val word=PrismMotion.word(t)
     Box(Modifier.fillMaxSize().background(Midnight).safeDrawingPadding()) {
-        OpticalDepth(Modifier.fillMaxSize())
+        OpticalDepth(Modifier.fillMaxSize(),fixedFrame!=null)
         Column(Modifier.align(Alignment.Center).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(18.dp)) {
             Box(Modifier.size(226.dp),contentAlignment=Alignment.Center){
                 Canvas(Modifier.fillMaxSize().graphicsLayer{rotationX=24f*(1-PrismMotion.phase(t,0f,1900f));cameraDistance=14*density}){

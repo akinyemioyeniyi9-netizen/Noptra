@@ -9,16 +9,30 @@ private let optical = glacial
     var body: some Scene { WindowGroup { RootView() } }
 }
 
+private enum PreviewRoute {
+    static var tab: Int? {
+        #if targetEnvironment(simulator)
+        if let n=ProcessInfo.processInfo.arguments.firstIndex(of:"-optovoxTab"), n+1<ProcessInfo.processInfo.arguments.count, let v=Int(ProcessInfo.processInfo.arguments[n+1]), (0...2).contains(v) {return v}
+        #endif
+        return nil
+    }
+    static var frame: Double? {
+        #if targetEnvironment(simulator)
+        if let n=ProcessInfo.processInfo.arguments.firstIndex(of:"-optovoxFrame"), n+1<ProcessInfo.processInfo.arguments.count, let v=Double(ProcessInfo.processInfo.arguments[n+1]), v.isFinite {return min(2600,max(0,v))}
+        #endif
+        return nil
+    }
+}
 struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
     @StateObject private var lab = OpticalLab()
-    @State private var intro = true
-    @State private var tab = 0
+    @State private var intro = PreviewRoute.tab == nil
+    @State private var tab = PreviewRoute.tab ?? 0
     var body: some View {
         Group {
             if intro && !reduced && !ProcessInfo.processInfo.isLowPowerModeEnabled {
-                PrismLaunch { withAnimation(.easeInOut(duration:0.38)) {intro=false} }.transition(.opacity)
+                PrismLaunch(fixedFrame:PreviewRoute.frame) { withAnimation(.easeInOut(duration:0.38)) {intro=false} }.transition(.opacity)
             } else {
                 TabView(selection:Binding(get:{tab},set:{next in if next != tab {lab.stop("Left laboratory");tab=next}})) {
                     NavigationStack { LabView(lab:lab) }.tabItem { Label("Laboratory",systemImage:"lightbulb") }.tag(0)

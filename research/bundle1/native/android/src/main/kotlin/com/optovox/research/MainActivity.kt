@@ -37,7 +37,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         lab=OpticalLab(this)
         val reduced=runCatching { Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f }.getOrDefault(false) || getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode==true
-        setContent { MaterialTheme(colorScheme=if(isSystemInDarkTheme()) DarkColors else LightColors) { Root(lab,reduced) { share(it) } } }
+        val previewTab=if(BuildConfig.DEBUG && intent.hasExtra("optovoxTab")) intent.getIntExtra("optovoxTab",0).coerceIn(0,2) else null
+        val previewFrame=if(BuildConfig.DEBUG && intent.hasExtra("optovoxFrame")) intent.getIntExtra("optovoxFrame",2600).coerceIn(0,2600).toFloat() else null
+        setContent { MaterialTheme(colorScheme=if(isSystemInDarkTheme()) DarkColors else LightColors) { Root(lab,reduced,previewTab,previewFrame) { share(it) } } }
     }
     override fun onResume() { super.onResume(); lab.foreground=true; lab.refresh() }
     override fun onPause() { lab.foreground=false; lab.stop("Application inactive"); super.onPause() }
@@ -45,11 +47,11 @@ class MainActivity : ComponentActivity() {
     private fun share(value:String) { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,value) },"Share observations")) }
 }
 
-@Composable private fun Root(lab:OpticalLab,reduced:Boolean,share:(String)->Unit) {
-    var intro by remember { mutableStateOf(!reduced) }
-    var tab by remember { mutableIntStateOf(0) }
+@Composable private fun Root(lab:OpticalLab,reduced:Boolean,previewTab:Int?,previewFrame:Float?,share:(String)->Unit) {
+    var intro by remember { mutableStateOf(!reduced && previewTab==null) }
+    var tab by remember { mutableIntStateOf(previewTab ?: 0) }
     if(intro) {
-        PrismLaunch { intro=false }
+        PrismLaunch(previewFrame) { intro=false }
     } else {
         Scaffold(bottomBar={ Column { if(lab.engaged) Button(onClick={lab.stop("Manual stop")},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,onContainerColor=MaterialTheme.colorScheme.onError),modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp).heightIn(min=48.dp)){Text("STOP LIGHT")} 
             NavigationBar { listOf("Laboratory","Records","About").forEachIndexed { index,name ->

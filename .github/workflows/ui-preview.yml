@@ -1,0 +1,135 @@
+name: Optovox runtime visual evidence
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'design/**'
+      - 'research/bundle1/native/**'
+      - '.github/workflows/ui-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: optovox-visual-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios-screens:
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build native simulator application
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=research/bundle1/native/ios
+          app="$RUNNER_TEMP/OptovoxProbe.app"
+          mkdir -p "$app"
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          xcrun --sdk iphonesimulator swiftc -target "$(uname -m)-apple-ios17.0-simulator" -sdk "$sdk" -parse-as-library "$src/TorchCapability.swift" "$src/LabPolicy.swift" "$src/BrandMotion.swift" "$src/BrandUI.swift" "$src/OpticalLab.swift" "$src/ProbeApp.swift" -o "$app/OptovoxProbe"
+          cp "$src/Info.plist" "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleSupportedPlatforms:0 iPhoneSimulator' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :DTPlatformName string iphonesimulator' "$app/Info.plist"
+          python3 design/generate_assets.py "$RUNNER_TEMP/Assets.xcassets"
+          xcrun actool "$RUNNER_TEMP/Assets.xcassets" --compile "$app" --platform iphonesimulator --minimum-deployment-target 17.0 --target-device iphone --app-icon AppIcon --output-partial-info-plist "$RUNNER_TEMP/assets.plist" --output-format human-readable-text
+          /usr/libexec/PlistBuddy -c "Merge $RUNNER_TEMP/assets.plist" "$app/Info.plist"
+          codesign --force --sign - "$app"
+      - name: Capture actual launch and screen states
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ios-screens"; mkdir -p "$out"
+          udid="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; a=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; print(a[-1]["udid"])')"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$RUNNER_TEMP/OptovoxProbe.app"
+          id=com.optovox.research.probe
+          xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+          cap() { local name="$1"; shift; xcrun simctl terminate "$udid" "$id" || true; xcrun simctl launch "$udid" "$id" "$@"; sleep 5; xcrun simctl io "$udid" screenshot "$out/$name.png"; }
+          xcrun simctl ui "$udid" appearance dark
+          for ms in 600 1300 2300; do cap "launch-${ms}ms" -optovoxFrame "$ms"; done
+          for appearance in dark light; do
+            xcrun simctl ui "$udid" appearance "$appearance"
+            for tab in 0 1 2; do cap "$appearance-tab-$tab" -optovoxTab "$tab"; done
+          done
+          xcrun simctl ui "$udid" content_size accessibility-extra-extra-extra-large
+          cap "large-text-laboratory" -optovoxTab 0
+          for f in "$out"/*.png; do
+            sips -Z 800 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null
+            echo "=====BEGIN $(basename "${f%.png}.jpg")====="
+            base64 -i "${f%.png}.jpg" | fold -w 3000
+            echo "=====END $(basename "${f%.png}.jpg")====="
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: optovox-ios-screens
+          path: ${{ runner.temp }}/ios-screens
+          if-no-files-found: error
+  android-screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Enable KVM and build native debug app
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          curl --fail --location --silent --show-error https://services.gradle.org/distributions/gradle-8.13-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/gradle-8.13/bin/gradle" -p research/bundle1/native/android --no-daemon assembleDebug
+      - name: Boot emulator and capture actual screens
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+          manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -1)"
+          test -n "$manager"
+          yes | "$manager" --sdk_root="$sdk" --licenses >/dev/null || true
+          "$manager" --sdk_root="$sdk" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | "$(dirname "$manager")/avdmanager" create avd -n optovox -k "system-images;android-35;google_apis;x86_64" -d pixel_7 --force
+          nohup "$sdk/emulator/emulator" -avd optovox -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$sdk/platform-tools/adb"
+          timeout 360 "$adb" wait-for-device
+          ready=0
+          for i in $(seq 1 90); do if [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then ready=1;break;fi;sleep 4;done
+          [ "$ready" = 1 ] || { tail -80 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          "$adb" shell input keyevent 82
+          "$adb" install -r research/bundle1/native/android/build/outputs/apk/debug/*.apk
+          id=com.optovox.research.probe
+          act="$id/com.optovox.research.MainActivity"
+          out="$RUNNER_TEMP/android-screens";mkdir -p "$out"
+          cap() { local name="$1";shift;"$adb" shell am force-stop "$id";"$adb" shell am start -W -n "$act" "$@";sleep 5;"$adb" exec-out screencap -p > "$out/$name.png"; }
+          "$adb" shell settings put global animator_duration_scale 1
+          "$adb" shell cmd uimode night yes
+          for ms in 600 1300 2300; do cap "launch-${ms}ms" --ei optovoxFrame "$ms";done
+          for appearance in yes no; do
+            "$adb" shell cmd uimode night "$appearance"
+            for tab in 0 1 2; do cap "$appearance-tab-$tab" --ei optovoxTab "$tab";done
+          done
+          "$adb" shell settings put global animator_duration_scale 0
+          cap reduced-motion
+          "$adb" shell settings put system font_scale 2.0
+          cap large-text-laboratory --ei optovoxTab 0
+          for f in "$out"/*.png; do
+            convert "$f" -resize 800x800 -quality 70 "${f%.png}.jpg"
+            echo "=====BEGIN $(basename "${f%.png}.jpg")====="
+            base64 -w 3000 "${f%.png}.jpg"; echo
+            echo "=====END $(basename "${f%.png}.jpg")====="
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: optovox-android-screens
+          path: ${{ runner.temp }}/android-screens
+          if-no-files-found: error

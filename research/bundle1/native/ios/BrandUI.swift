@@ -79,14 +79,15 @@ struct OpticalDepth:View {
     }
 }
 struct PrismLaunch:View {
+    var fixedFrame:Double? = nil
     var onFinish:()->Void
     @State private var began=Date()
     var body:some View {
         ZStack {
             midnight.ignoresSafeArea()
-            OpticalDepth(frozen:false).ignoresSafeArea()
-            TimelineView(.animation(minimumInterval:1.0/30)) { context in
-                let t=max(0,context.date.timeIntervalSince(began)*1000)
+            OpticalDepth(frozen:fixedFrame != nil).ignoresSafeArea()
+            TimelineView(.animation(minimumInterval:1.0/30,paused:fixedFrame != nil)) { context in
+                let t=fixedFrame ?? max(0,context.date.timeIntervalSince(began)*1000)
                 let word=PrismMotion.word(t)
                 VStack(spacing:18) {
                     ZStack {
@@ -100,6 +101,7 @@ struct PrismLaunch:View {
             }
             VStack { Spacer();Button("Skip",action:onFinish).font(.body.weight(.medium)).foregroundStyle(.white).padding(18) }.padding(.bottom,12)
         }.task {
+            guard fixedFrame == nil else {return}
             try? await Task.sleep(for:.milliseconds(2600))
             if !Task.isCancelled {onFinish()}
         }
