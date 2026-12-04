@@ -107,3 +107,131 @@ internal object VideoLinks {
         if(id==null || !Regex("[A-Za-z0-9_-]{11}").matches(id))null else "https://www.youtube.com/watch?v="+id
     }.getOrNull()
 }
+// Close-range glow: a screen held a few centimetres from a wall lights it with no lens, so every lit pixel
+// spreads into a soft patch. These rules size the coarse picture the wall can show and read the camera's
+// measurements. Light is linear, so lit zones add up and the matrix h is the camera's response to each zone.
+internal object GlowPolicy {
+    const val SCREEN_WIDTH_CM=14.0
+    const val SCREEN_HEIGHT_CM=6.5
+    const val SPREAD_FACTOR=1.29           // half-intensity width of a lit pixel as a multiple of the screen-to-wall gap (Lambertian estimate)
+    val gaps=listOf(1,2,3,5,10)
+    const val COUNTDOWN_MS=6000L
+    const val SETTLE_MS=2000L
+    const val BASELINE_MS=1500L
+    const val ZONE_MS=1500L
+    const val SETTLE_BEFORE_MEASURE_MS=500L
+    const val PICTURE_MS=10000L
+    const val MIN_SIGNAL=8.0               // smallest total camera response, in 0-255 grey levels, that counts as a measurement
+    class Picture(val name:String,val rows:List<String>)
+    val pictures=listOf(
+        Picture("Arrow",listOf("....#.....","....##....","##########","....##....","....#.....")),
+        Picture("Plus",listOf("....##....","....##....","##########","....##....","....##....")),
+        Picture("Left half",listOf("#####.....","#####.....","#####.....","#####.....","#####....."))
+    )
+    fun spreadCM(gapCM:Double)=if(gapCM.isFinite()&&gapCM>0)SPREAD_FACTOR*gapCM else SPREAD_FACTOR
+    // Coarse zones the wall can show at this gap: the screen's size divided by one patch width.
+    fun zones(gapCM:Double):Pair<Int,Int>{
+        val spread=spreadCM(gapCM)
+        return Pair(Math.round(SCREEN_WIDTH_CM/spread).toInt().coerceAtLeast(1),Math.round(SCREEN_HEIGHT_CM/spread).toInt().coerceAtLeast(1))
+    }
+    // Brightness 0 to 1 for each coarse zone (row by row) of a picture drawn on a finer grid.
+    fun cells(picture:List<String>,cols:Int,rows:Int):List<Double>{
+        val width=picture.firstOrNull()?.length ?: 0
+        if(cols<=0||rows<=0||width==0||picture.any{it.length!=width})return emptyList()
+        val out=ArrayList<Double>()
+        for(cy in 0 until rows)for(cx in 0 until cols){
+            var lit=0
+            for(j in 0 until 5)for(i in 0 until 5){
+                val x=((cx+(i+0.5)/5)/cols*width).toInt().coerceAtMost(width-1)
+                val y=((cy+(j+0.5)/5)/rows*picture.size).toInt().coerceAtMost(picture.size-1)
+                if(picture[y][x]=='#')lit++
+            }
+            out.add(lit/25.0)
+        }
+        return out
+    }
+    // Mean of a grid's four quarters in the order top-left, top-right, bottom-left, bottom-right.
+    fun regionMeans(grid:DoubleArray,width:Int,height:Int):DoubleArray?{
+        if(width<2||height<2||grid.size<width*height)return null
+        val sums=DoubleArray(4);val counts=DoubleArray(4)
+        for(y in 0 until height)for(x in 0 until width){
+            val region=(if(y<height/2)0 else 2)+(if(x<width/2)0 else 1)
+            sums[region]+=grid[y*width+x];counts[region]+=1.0
+        }
+        return DoubleArray(4){sums[it]/counts[it]}
+    }
+    // How well two lit zones can be told apart in the camera's view, 0 to 1. h[r][c] is camera quarter r's response to
+    // screen quarter c with the dark baseline removed. The camera's axes may be turned against the screen's, so the
+    // best of the four pairings counts. Null when too little light reached the camera.
+    fun separation(h:List<DoubleArray>):Double?{
+        if(h.size!=4||h.any{it.size!=4})return null
+        val signal=h.sumOf{row->row.sumOf{kotlin.math.abs(it)}}
+        if(signal<MIN_SIGNAL)return null
+        fun sum(rows:List<Int>,cols:List<Int>)=rows.sumOf{r->cols.sumOf{c->h[r][c]}}
+        fun split(camA:List<Int>,zoneA:List<Int>,zoneB:List<Int>,camB:List<Int>)=
+            kotlin.math.abs((sum(camA,zoneA)-sum(camA,zoneB))-(sum(camB,zoneA)-sum(camB,zoneB)))/signal
+        val left=listOf(0,2);val right=listOf(1,3);val top=listOf(0,1);val bottom=listOf(2,3)
+        return listOf(split(left,left,right,right),split(top,left,right,bottom),split(left,top,bottom,right),split(top,top,bottom,bottom)).max()
+    }
+    fun verdict(separation:Double?)=when{
+        separation==null->"Not enough light reached the camera"
+        separation>=0.6->"Zones resolved"
+        separation>=0.25->"Blurry but distinguishable"
+        else->"One blob"
+    }
+    // Singular values of a small matrix (rows of equal length), largest first, from the eigenvalues of HᵀH.
+    fun singularValues(h:List<DoubleArray>):List<Double>{
+        val n=h.firstOrNull()?.size ?: return emptyList()
+        if(n==0||h.any{it.size!=n})return emptyList()
+        val a=Array(n){i->DoubleArray(n){j->h.sumOf{it[i]*it[j]}}}
+        repeat(60){
+            var off=0.0
+            for(i in 0 until n)for(j in 0 until n)if(i!=j)off+=a[i][j]*a[i][j]
+            if(off<1e-18)return@repeat
+            for(p in 0 until n-1)for(q in p+1 until n){
+                if(kotlin.math.abs(a[p][q])<=1e-15)continue
+                val theta=(a[q][q]-a[p][p])/(2*a[p][q])
+                val t=(if(theta>=0)1.0 else -1.0)/(kotlin.math.abs(theta)+kotlin.math.sqrt(theta*theta+1))
+                val c=1/kotlin.math.sqrt(t*t+1);val s=t*c
+                for(k in 0 until n){val x=a[k][p];val y=a[k][q];a[k][p]=c*x-s*y;a[k][q]=s*x+c*y}
+                for(k in 0 until n){val x=a[p][k];val y=a[q][k];a[p][k]=c*x-s*y;a[q][k]=s*x+c*y}
+            }
+        }
+        return (0 until n).map{kotlin.math.sqrt(a[it][it].coerceAtLeast(0.0))}.sortedDescending()
+    }
+    // Singular values above 10% of the largest, when the largest is a real signal.
+    fun effectiveRank(h:List<DoubleArray>):Int{
+        val values=singularValues(h)
+        val top=values.firstOrNull() ?: return 0
+        return if(top<MIN_SIGNAL)0 else values.count{it>=top*0.1}
+    }
+    // Magnifier evenness. Edge-to-centre brightness of the bright patch in the camera's view, with the dark baseline removed.
+    fun edgeRatio(grid:DoubleArray,baseline:DoubleArray,width:Int,height:Int):Double?{
+        if(width<4||height<4||grid.size<width*height||baseline.size<width*height)return null
+        val diff=DoubleArray(width*height){kotlin.math.max(0.0,grid[it]-baseline[it])}
+        val peak=diff.max()
+        if(peak<8)return null
+        var minX=width;var maxX=-1;var minY=height;var maxY=-1
+        for(y in 0 until height)for(x in 0 until width)if(diff[y*width+x]>=peak*0.25){minX=minOf(minX,x);maxX=maxOf(maxX,x);minY=minOf(minY,y);maxY=maxOf(maxY,y)}
+        if(maxX-minX<3||maxY-minY<3)return null
+        val cx=(minX+maxX)/2.0;val cy=(minY+maxY)/2.0;val hw=(maxX-minX)/2.0;val hh=(maxY-minY)/2.0
+        var centre=0.0;var centreN=0.0;var edge=0.0;var edgeN=0.0
+        for(y in minY..maxY)for(x in minX..maxX){
+            val rho=kotlin.math.max(kotlin.math.abs(x-cx)/hw,kotlin.math.abs(y-cy)/hh)
+            if(rho<=0.3){centre+=diff[y*width+x];centreN+=1}else if(rho>=0.8){edge+=diff[y*width+x];edgeN+=1}
+        }
+        if(centreN==0.0||edgeN==0.0||centre<=0)return null
+        return (edge/edgeN)/(centre/centreN)
+    }
+    // Multiplier 0 to 1 applied to the picture so the dim edges match the centre. rho is 0 at the centre and 1 at the edge.
+    fun evenGain(rho:Double,edgeRatio:Double):Double{
+        val r=(if(edgeRatio.isFinite())edgeRatio else 1.0).coerceIn(0.2,1.0);val d=(if(rho.isFinite())rho else 0.0).coerceIn(0.0,1.0)
+        return kotlin.math.min(1.0,r/(1-(1-r)*d*d))
+    }
+    // Share of the light kept after evening out the picture.
+    fun lightKept(edgeRatio:Double):Double{
+        var total=0.0
+        for(i in 0 until 21)for(j in 0 until 21)total+=evenGain(kotlin.math.max(kotlin.math.abs(i-10),kotlin.math.abs(j-10))/10.0,edgeRatio)
+        return total/441
+    }
+}
