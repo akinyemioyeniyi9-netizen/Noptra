@@ -1,11 +1,14 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21") }
+}
 plugins {
-    id("com.android.application") version "8.13.2"
-    id("org.jetbrains.kotlin.android") version "2.3.10"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.3.10"
+    id("com.android.application") version "9.4.0"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
 }
 android {
     namespace = "com.optovox.research"
-    compileSdk = 35
+    compileSdk = 37
     defaultConfig {
         applicationId = "com.optovox.research.probe"
         minSdk = 26
@@ -16,7 +19,7 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
-kotlin { jvmToolchain(17) }
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
     testImplementation("junit:junit:4.13.2")
     implementation("com.google.android.filament:filament-utils-android:1.81.0")
