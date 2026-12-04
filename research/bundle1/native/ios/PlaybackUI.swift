@@ -8,10 +8,11 @@ struct PlaybackTransport:View{
     @ObservedObject var library:StudioLibrary
     let item:StudioItem
     var toggle=true
+    var ready=true
     var body:some View{
         HStack(spacing:24){
             Button{library.advance(-1)}label:{Image(systemName:"backward.end.fill").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Previous file")
-            if toggle{Button{library.playing.toggle()}label:{Image(systemName:library.playing ? "pause.fill":"play.fill").font(.title2).frame(width:56,height:56).background(.primary.opacity(0.1),in:Circle())}.accessibilityLabel(library.playing ? "Pause":"Play").disabled(library.automaticPreparing)}
+            if toggle{Button{library.playing.toggle()}label:{Image(systemName:library.playing ? "pause.fill":"play.fill").font(.title2).frame(width:56,height:56).background(.primary.opacity(0.1),in:Circle())}.accessibilityLabel(library.playing ? "Pause":"Play").disabled(library.automaticPreparing || !ready)}
             Button{library.advance(1)}label:{Image(systemName:"forward.end.fill").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Next file")
         }.buttonStyle(.plain).frame(maxWidth:.infinity)
     }
@@ -66,7 +67,7 @@ struct GlobalPlaybackSettings:View{
         VStack(alignment:.leading,spacing:12){
             ForEach([MediaKind.photo,.document,.video,.audio],id:\.self){kind in
                 Button{category=kind}label:{
-                    HStack{Label(kind == .photo ? "Images":kind.rawValue.capitalized+"s",systemImage:kind == .photo ? "photo":kind == .document ? "doc":kind == .video ? "film":"waveform");Spacer();Image(systemName:"chevron.right").font(.caption)}
+                    HStack{Label(kind == .photo ? "Images":kind == .audio ? "Audio":kind.rawValue.capitalized+"s",systemImage:kind == .photo ? "photo":kind == .document ? "doc":kind == .video ? "film":"waveform");Spacer();Image(systemName:"chevron.right").font(.caption)}
                 }.frame(minHeight:44).buttonStyle(.plain)
                 if kind != .audio{Divider()}
             }
@@ -205,6 +206,23 @@ struct ImagePresentation:View{
         .onChange(of:phase){_,new in if new != .active{library.playing=false}}
     }
 }
+// Display-only surface. All playback commands pass through Skime's transport.
+private final class StudioPlayerSurface:UIView{
+    override class var layerClass:AnyClass{AVPlayerLayer.self}
+    var playerLayer:AVPlayerLayer{layer as! AVPlayerLayer}
+}
+private struct StudioVideoSurface:UIViewRepresentable{
+    let player:AVPlayer
+    func makeUIView(context:Context)->StudioPlayerSurface{
+        let view=StudioPlayerSurface()
+        view.backgroundColor = .black
+        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.player=player
+        return view
+    }
+    func updateUIView(_ view:StudioPlayerSurface,context:Context){if view.playerLayer.player !== player{view.playerLayer.player=player}}
+    static func dismantleUIView(_ view:StudioPlayerSurface,coordinator:()){view.playerLayer.player=nil}
+}
 struct NativeMediaPresentation:View{
     @ObservedObject var library:StudioLibrary
     let item:StudioItem
@@ -214,6 +232,8 @@ struct NativeMediaPresentation:View{
     @State private var position=0.0
     @State private var length=0.0
     @State private var volume=1.0
+    @State private var muted=false
+    @State private var ready=false
     @State private var preferences=false
     @State private var controls=true
     @State private var error=false
@@ -233,9 +253,10 @@ struct NativeMediaPresentation:View{
             HStack{Text(item.name).font(.headline).lineLimit(2);Spacer();Button{preferences=true}label:{Image(systemName:isAudio ? "sparkles":"slider.horizontal.3").frame(width:44,height:44)}.accessibilityLabel(isAudio ? "Audio and visual preferences":"Video playback preferences")}
             Slider(value:Binding(get:{position},set:{seek($0)}),in:0...max(1,length)).disabled(length<=0).accessibilityLabel("Playback position")
             HStack{Text(time(position));Spacer();Text(time(length))}.font(.caption.monospacedDigit())
-            PlaybackTransport(library:library,item:item)
+            PlaybackTransport(library:library,item:item,ready:ready)
             HStack{
                 Button{seek(position-10)}label:{Image(systemName:"gobackward.10").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Back ten seconds")
+                Button{muted.toggle()}label:{Image(systemName:muted ? "speaker.slash.fill":"speaker.wave.2.fill").frame(minWidth:44,minHeight:44)}.accessibilityLabel(muted ? "Unmute":"Mute")
                 Slider(value:$volume,in:0...1){Text("Volume")}.accessibilityLabel("Volume")
                 Button{seek(position+10)}label:{Image(systemName:"goforward.10").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Forward ten seconds")
             }
@@ -254,7 +275,7 @@ struct NativeMediaPresentation:View{
                     if !controls && fullScreen{VStack{HStack{Spacer();Button{controls=true}label:{Image(systemName:"ellipsis.circle.fill").font(.title2).foregroundStyle(.white).padding(12)}.accessibilityLabel("Show playback controls")};Spacer()}}
                 }.background(.black).clipShape(RoundedRectangle(cornerRadius:18)).onTapGesture{controls=true}
             }else{
-                VStack(spacing:6){VideoPlayer(player:player).frame(minHeight:200,maxHeight:fullScreen ? .infinity:300);transport}
+                VStack(spacing:6){StudioVideoSurface(player:player).frame(minHeight:200,maxHeight:fullScreen ? .infinity:300);transport}
             }
         }
         .task(id:url){
@@ -271,7 +292,7 @@ struct NativeMediaPresentation:View{
                 do{try await Task.sleep(for:.milliseconds(150))}catch{return}
                 let seconds=player.currentTime().seconds
                 if seconds.isFinite{position=max(0,seconds)}
-                if player.currentItem?.status == .readyToPlay{library.markPreviewed(item)}
+                if player.currentItem?.status == .readyToPlay{ready=true;library.markPreviewed(item)}
                 if player.currentItem?.status == .failed{error=true;library.playing=false;library.previewFailed(item);return}
             }
         }
@@ -281,6 +302,7 @@ struct NativeMediaPresentation:View{
             controls=false
         }
         .onChange(of:volume){_,v in player.volume=Float(v)}
+        .onChange(of:muted){_,v in player.isMuted=v}
         .onChange(of:prefs.speed){_,v in if library.playing{player.rate=Float(v)}}
         .onChange(of:phase){_,v in if v != .active{player.pause();library.playing=false}}
         .onReceive(NotificationCenter.default.publisher(for:.AVPlayerItemDidPlayToEndTime)){note in

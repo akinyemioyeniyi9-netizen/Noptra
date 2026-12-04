@@ -199,10 +199,6 @@ struct AboutView: View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
                 PrismPanel(title:"PLAYBACK",subtitle:"Playback preferences") {GlobalPlaybackSettings(library:library)}
-                PrismPanel(title:"IDENTITY",subtitle:"Beyond the screen") {
-                    PrismWordmark()
-                    Text("Inspired by the Scots word skime, a gleam or flash of light. Six prismatic blades converge around an open aperture.")
-                }
                 PrismPanel(title:"OUTPUT",subtitle:"Device capability") {
                     Text("On-device media preview is available. Physical image projection is not established on this phone.")
                     DisclosureGroup("Advanced diagnostics") {

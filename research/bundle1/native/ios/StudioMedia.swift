@@ -140,7 +140,7 @@ struct StudioImport: Transferable {
         if automaticPreparing && presentationActive{
             preparationTask?.cancel();preparationTask=nil
             automaticPreparing=false;presentationCursor=item
-            playing=resumeAfterPreview && (item.kind == .audio || item.kind == .video || preferences(item).automatic)
+            playing=resumeAfterPreview && preferences(item).automatic
             resumeAfterPreview=false
         }
     }
@@ -188,6 +188,7 @@ struct StudioImport: Transferable {
         do{try persist(next)}catch{message=error.localizedDescription}
     }
     func advance(_ direction:Int,automatic:Bool=false){
+        if automatic && pendingNext != nil{playing=false;return}
         guard !automaticPreparing,pendingNext == nil,let item=selected,let i=items.firstIndex(of:item) else{return}
         let prefs=preferences(item)
         if automatic && !prefs.automatic {playing=false;return}
@@ -325,7 +326,7 @@ struct ProjectorScreen:View {
                 }.padding(14).background(.thinMaterial,in:RoundedRectangle(cornerRadius:20)).overlay(RoundedRectangle(cornerRadius:20).strokeBorder(.primary.opacity(0.12),lineWidth:1)).disabled(busy)
                 if busy {ProgressView("Importing…")}
                 if !library.message.isEmpty {Text(library.message).font(.callout)}
-                Text("Up next").font(.title3.weight(.semibold))
+                if library.selected != nil{Text("Up next").font(.title3.weight(.semibold))}
                 if library.items.isEmpty{Text("Imported content will appear here.").font(.callout).foregroundStyle(.secondary).padding(.vertical,10)}
                 QueueList(library:library,onOpen:{withAnimation(reduced ? nil:.easeInOut(duration:0.25)){scroll.scrollTo("preview",anchor:.top)}})
                 Label("Physical projection unavailable on this device",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).padding(.vertical,8)

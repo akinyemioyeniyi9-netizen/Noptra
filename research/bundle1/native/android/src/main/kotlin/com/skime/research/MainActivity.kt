@@ -117,7 +117,6 @@ class MainActivity : ComponentActivity() {
                                 if(lab.records.isNotEmpty()){Button(onClick={share(lab.records.joinToString("\n\n"))}){Text("Share observations")};OutlinedButton(onClick={lab.clear()}){Text("Delete all observations")}}
                             }else{
                                 PrismPanel("PLAYBACK","Playback preferences"){GlobalPlaybackSettings(library)}
-                                PrismPanel("SKIME","Beyond the screen"){PrismWordmark(color=MaterialTheme.colorScheme.onBackground)}
                                 PrismPanel("OUTPUT","Device capability"){
                                     Text("On-device media preview is available. Physical image projection is not established on this phone.")
                                     var advanced by remember{mutableStateOf(false)}

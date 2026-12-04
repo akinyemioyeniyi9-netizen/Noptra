@@ -30,10 +30,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 
-@Composable internal fun PlaybackTransport(library:StudioLibrary,toggle:Boolean=true){
+@Composable internal fun PlaybackTransport(library:StudioLibrary,toggle:Boolean=true,ready:Boolean=true){
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
         OutlinedButton(onClick={library.advance(-1)}){Text("Previous")}
-        if(toggle)Button(onClick={library.playing=!library.playing},enabled=!library.automaticPreparing){Text(if(library.playing)"Pause" else "Play")}
+        if(toggle)Button(onClick={library.playing=!library.playing},enabled=!library.automaticPreparing&&ready){Text(if(library.playing)"Pause" else "Play")}
         OutlinedButton(onClick={library.advance(1)}){Text("Next")}
     }
 }
@@ -78,7 +78,7 @@ import java.io.File
 @Composable internal fun GlobalPlaybackSettings(library:StudioLibrary){
     var kind by remember{mutableStateOf<MediaKind?>(null)}
     listOf(MediaKind.PHOTO,MediaKind.DOCUMENT,MediaKind.VIDEO,MediaKind.AUDIO).forEach{v->
-        TextButton(onClick={kind=v},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(v==MediaKind.PHOTO)"Images" else v.name.lowercase().replaceFirstChar{it.uppercase()}+"s");Spacer(Modifier.weight(1f));Text("›")}
+        TextButton(onClick={kind=v},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(v==MediaKind.PHOTO)"Images" else if(v==MediaKind.AUDIO)"Audio" else v.name.lowercase().replaceFirstChar{it.uppercase()}+"s");Spacer(Modifier.weight(1f));Text("›")}
     }
     kind?.let{PlaybackPreferencesSheet(library,it,close={kind=null})}
 }
@@ -180,6 +180,7 @@ import java.io.File
     var position by remember{mutableFloatStateOf(0f)}
     var length by remember{mutableFloatStateOf(0f)}
     var volume by remember{mutableFloatStateOf(1f)}
+    var muted by remember{mutableStateOf(false)}
     var settings by remember{mutableStateOf(false)}
     var controls by remember{mutableStateOf(true)}
     DisposableEffect(file){
@@ -193,11 +194,12 @@ import java.io.File
         }catch(e:Exception){error=true;library.playing=false;library.previewFailed(item)}
         onDispose{runCatching{mp.release()};player=null}
     }
-    LaunchedEffect(ready,library.playing,foreground,p.speed,volume){
+    LaunchedEffect(ready,library.playing,foreground,p.speed,volume,muted){
         val mp=player
         if(ready&&mp!=null){
             runCatching{
-                mp.setVolume(volume,volume)
+                val gain=if(muted)0f else volume
+                mp.setVolume(gain,gain)
                 if(library.playing&&!library.automaticPreparing&&foreground){mp.playbackParams=mp.playbackParams.setSpeed(p.speed);mp.start()}else if(mp.isPlaying)mp.pause()
             }.onFailure{error=true;library.playing=false}
             while(true){position=runCatching{mp.currentPosition.toFloat()}.getOrDefault(0f);delay(150)}
@@ -210,8 +212,8 @@ import java.io.File
             Row(verticalAlignment=Alignment.CenterVertically){Text(item.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);TextButton(onClick={settings=true}){Text(if(audio)"Visuals" else "Preferences")}}
             Slider(value=position.coerceIn(0f,length.coerceAtLeast(1f)),onValueChange={seek(it)},valueRange=0f..length.coerceAtLeast(1f),enabled=ready)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(format(position));Text(format(length))}
-            PlaybackTransport(library)
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick={seek(position-10000)}){Text("−10s")};Slider(value=volume,onValueChange={volume=it},modifier=Modifier.weight(1f));TextButton(onClick={seek(position+10000)}){Text("+10s")}}
+            PlaybackTransport(library,ready=ready)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick={seek(position-10000)}){Text("−10s")};TextButton(onClick={muted=!muted}){Text(if(muted)"Unmute" else "Mute")};Slider(value=volume,onValueChange={volume=it},modifier=Modifier.weight(1f));TextButton(onClick={seek(position+10000)}){Text("+10s")}}
             if(error)Text("Device decoder could not play this file.")
         }
     }
@@ -223,11 +225,14 @@ import java.io.File
         }
         LaunchedEffect(controls,fullScreen,p.autoHide,library.playing,settings){if(controls&&fullScreen&&p.autoHide&&library.playing&&!settings){delay(5000);controls=false}}
     }else{
-        AndroidView(factory={ctx->SurfaceView(ctx)},update={view->if(view.holder.surface.isValid)runCatching{player?.setDisplay(view.holder)};view.holder.addCallback(object:android.view.SurfaceHolder.Callback{
-            override fun surfaceCreated(holder:android.view.SurfaceHolder){runCatching{player?.setDisplay(holder)}}
-            override fun surfaceChanged(holder:android.view.SurfaceHolder,format:Int,width:Int,height:Int){}
-            override fun surfaceDestroyed(holder:android.view.SurfaceHolder){runCatching{player?.setDisplay(null)}}
-        })},modifier=Modifier.fillMaxWidth().height(if(fullScreen)420.dp else 220.dp))
+        val currentPlayer by rememberUpdatedState(player)
+        AndroidView(factory={ctx->SurfaceView(ctx).apply{
+            holder.addCallback(object:android.view.SurfaceHolder.Callback{
+                override fun surfaceCreated(holder:android.view.SurfaceHolder){runCatching{currentPlayer?.setDisplay(holder)}}
+                override fun surfaceChanged(holder:android.view.SurfaceHolder,format:Int,width:Int,height:Int){}
+                override fun surfaceDestroyed(holder:android.view.SurfaceHolder){runCatching{currentPlayer?.setDisplay(null)}}
+            })
+        }},update={view->if(view.holder.surface.isValid)runCatching{player?.setDisplay(view.holder)}},modifier=Modifier.fillMaxWidth().height(if(fullScreen)420.dp else 220.dp))
         transport()
     }
     if(settings)PlaybackPreferencesSheet(library,item.kind,item){settings=false}

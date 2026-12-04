@@ -102,7 +102,7 @@ internal class StudioLibrary(context:Context) {
         if(!presentationActive||automaticPreparing)previewed=previewed+item.id
         if(automaticPreparing&&presentationActive){
             automaticPreparing=false;presentationCursor=item
-            playing=resumeAfterPreview&&(item.kind==MediaKind.AUDIO||item.kind==MediaKind.VIDEO||preferences(item).automatic)
+            playing=resumeAfterPreview&&preferences(item).automatic
             resumeAfterPreview=false
         }
     }
@@ -137,6 +137,7 @@ internal class StudioLibrary(context:Context) {
         runCatching{persist(next)}.onFailure{message=it.message.orEmpty()}
     }
     fun advance(direction:Int,automatic:Boolean=false){
+        if(automatic&&pendingNext!=null){playing=false;return}
         if(automaticPreparing||pendingNext!=null)return
         val item=selected ?: return
         val p=preferences(item)
@@ -307,7 +308,7 @@ internal class StudioLibrary(context:Context) {
     }
     if(busy)CircularProgressIndicator()
     if(library.message.isNotEmpty())Text(library.message)
-    Text("Up next",style=MaterialTheme.typography.titleLarge)
+    if(selected!=null)Text("Up next",style=MaterialTheme.typography.titleLarge)
     if(library.items.isEmpty())Text("Imported content will appear here.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     QueueList(library)
     Text("Physical projection unavailable on this device",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
