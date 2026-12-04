@@ -19,6 +19,13 @@ internal object PlaybackPolicy {
         val current=cursor?.let{ids.indexOf(it)} ?: -1
         return if(current>=0)current else if(ids.isEmpty())null else 0
     }
+    fun groupNext(groups:List<String>,current:Int,repeatMode:String,shuffle:Boolean):Int? {
+        if(current !in groups.indices)return null
+        if(repeatMode=="One")return current
+        val matching=groups.indices.filter{groups[it]==groups[current]}
+        val remaining=matching.filter{it>current}
+        return (if(shuffle)remaining.randomOrNull() else remaining.firstOrNull()) ?: if(repeatMode=="All")matching.firstOrNull() else null
+    }
     fun nextIndex(count:Int,current:Int,direction:Int,repeatMode:String,automatic:Boolean):Int? {
         if(count<=0||current !in 0 until count)return null
         if(automatic&&repeatMode=="One")return current

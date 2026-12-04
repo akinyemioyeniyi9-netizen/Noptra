@@ -19,6 +19,16 @@ enum PlaybackPolicy {
         if let cursor=cursor,let index=ids.firstIndex(of:cursor){return index}
         return ids.isEmpty ? nil:0
     }
+    // Automatic progression is restricted to the current group, even after manual reordering.
+    static func groupNext(groups:[String],current:Int,repeatMode:String,shuffle:Bool)->Int? {
+        guard groups.indices.contains(current) else{return nil}
+        if repeatMode=="One"{return current}
+        let matching=groups.indices.filter{groups[$0]==groups[current]}
+        let remaining=matching.filter{$0>current}
+        if shuffle,let next=remaining.randomElement(){return next}
+        if let next=remaining.first{return next}
+        return repeatMode=="All" ? matching.first:nil
+    }
     static func nextIndex(count:Int,current:Int,direction:Int,repeatMode:String,automatic:Bool)->Int? {
         guard count>0,current>=0,current<count else{return nil}
         if automatic && repeatMode=="One"{return current}

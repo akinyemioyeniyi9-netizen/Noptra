@@ -64,6 +64,8 @@ internal class StudioLibrary(context:Context) {
     var confirmedNext by mutableStateOf<StudioItem?>(null);private set
     var presentationCursor by mutableStateOf<StudioItem?>(null);private set
     var presentationActive by mutableStateOf(false);private set
+    var automaticPreparing by mutableStateOf(false);private set
+    private var resumeAfterPreview=false
     var playing by mutableStateOf(false)
     var restart by mutableIntStateOf(0)
     private var defaults by mutableStateOf(readPreferences("playback_defaults"))
@@ -94,7 +96,24 @@ internal class StudioLibrary(context:Context) {
         if(pendingNext==null)previousPreview=selected
         playing=false;updateQueueSelection(item);pendingNext=item
     }
-    fun markPreviewed(item:StudioItem){if(!presentationActive&&selected?.id==item.id&&item in items)previewed=previewed+item.id}
+    fun markPreviewed(item:StudioItem){
+        if(selected?.id!=item.id||item !in items)return
+        if(!presentationActive||automaticPreparing)previewed=previewed+item.id
+        if(automaticPreparing&&presentationActive){
+            automaticPreparing=false;presentationCursor=item
+            playing=resumeAfterPreview&&(item.kind==MediaKind.AUDIO||item.kind==MediaKind.VIDEO||preferences(item).automatic)
+            resumeAfterPreview=false
+        }
+    }
+    fun previewFailed(item:StudioItem){
+        if(selected?.id!=item.id)return
+        previewed=previewed-item.id
+        if(automaticPreparing){endPresentation();message="Next preview unavailable. Playback stopped."}
+    }
+    private fun prepareAutomatically(item:StudioItem){
+        playing=false;pendingNext=null;previousPreview=null
+        automaticPreparing=true;resumeAfterPreview=true;updateQueueSelection(item)
+    }
     fun isPreviewed(item:StudioItem)=PlaybackPolicy.canPresent(item.id,items.map{it.id},previewed)
     fun confirmNext(){if(pendingNext!=null)return;val item=selected ?: return;if(!isPreviewed(item))return;confirmedNext=item;previousPreview=null}
     fun previewOnly(){pendingNext=null;previousPreview=null}
@@ -109,7 +128,7 @@ internal class StudioLibrary(context:Context) {
         playing=false;pendingNext=null;confirmedNext=null;previousPreview=null
         presentationCursor=target;updateQueueSelection(target);presentationActive=true
     }
-    fun endPresentation(){playing=false;presentationActive=false}
+    fun endPresentation(){playing=false;automaticPreparing=false;resumeAfterPreview=false;presentationActive=false}
 
     fun move(item:StudioItem,offset:Int){
         val i=items.indexOf(item);if(i<0||i+offset !in items.indices)return
@@ -117,14 +136,16 @@ internal class StudioLibrary(context:Context) {
         runCatching{persist(next)}.onFailure{message=it.message.orEmpty()}
     }
     fun advance(direction:Int,automatic:Boolean=false){
+        if(automaticPreparing)return
         val item=selected ?: return
         val p=preferences(item)
         if(automatic&&!p.automatic){playing=false;return}
         val i=items.indexOf(item)
         val override=confirmedNext?.let{items.indexOf(it)}?.takeIf{it>=0}
-        val next=if(presentationActive&&direction>0&&override!=null){confirmedNext=null;override}else if(p.shuffle&&direction>0&&!(automatic&&p.repeatMode=="One")&&items.size>1)items.indices.filter{it!=i}.random() else PlaybackPolicy.nextIndex(items.size,i,direction,p.repeatMode,automatic)
+        val next=if(presentationActive&&direction>0&&override!=null){confirmedNext=null;override}else if(automatic)PlaybackPolicy.groupNext(items.map{group(it)},i,p.repeatMode,p.shuffle) else PlaybackPolicy.nextIndex(items.size,i,direction,"Off",false)
         if(next==null){playing=false;return}
         val target=items[next]
+        if(presentationActive&&automatic){prepareAutomatically(target);return}
         if(presentationActive&&!isPreviewed(target)){playing=false;presentationActive=false;select(target);return}
         updateQueueSelection(target);pendingNext=null;previousPreview=null;if(presentationActive)presentationCursor=selected;if(automatic&&selected?.kind==MediaKind.YOUTUBE)playing=false
     }
@@ -198,7 +219,7 @@ internal class StudioLibrary(context:Context) {
         persist(queueWith(item));if(selected==null)updateQueueSelection(item);message=""
     }
     fun remove(item:StudioItem){
-        try{val index=items.indexOf(item);if(index<0)return;persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;updateQueueSelection(items.getOrNull(index.coerceAtMost(items.lastIndex)))};if(pendingNext?.id==item.id)pendingNext=null;if(confirmedNext?.id==item.id)confirmedNext=null;if(presentationCursor?.id==item.id)presentationCursor=items.getOrNull(index.coerceAtMost(items.lastIndex));previewed=previewed-item.id;reset(item);file(item)?.let{if(it.exists()&&!it.delete())message="Removed from queue; local copy cleanup failed"}}catch(e:Exception){message=e.message.orEmpty()}
+        try{val index=items.indexOf(item);if(index<0)return;persist(items.filter{it.id!=item.id});if(selected?.id==item.id){endPresentation();updateQueueSelection(items.getOrNull(index.coerceAtMost(items.lastIndex)))};if(pendingNext?.id==item.id)pendingNext=null;if(confirmedNext?.id==item.id)confirmedNext=null;if(presentationCursor?.id==item.id)presentationCursor=items.getOrNull(index.coerceAtMost(items.lastIndex));previewed=previewed-item.id;reset(item);file(item)?.let{if(it.exists()&&!it.delete())message="Removed from queue; local copy cleanup failed"}}catch(e:Exception){message=e.message.orEmpty()}
     }
 }
 
@@ -244,6 +265,7 @@ internal class StudioLibrary(context:Context) {
         if(uris.isNotEmpty()){busy=true;scope.launch{try{uris.forEach{uri->try{library.addFile(uri)}catch(e:Exception){library.message=e.message ?: "Import failed"}}}finally{busy=false}}}
     }
     LaunchedEffect(library.presentationActive){if(!library.presentationActive)presenting=false}
+    LaunchedEffect(library.automaticPreparing,library.restart){if(library.automaticPreparing){kotlinx.coroutines.delay(30000);if(library.automaticPreparing)library.selected?.let{library.previewFailed(it)}}}
     val selected=library.selected
     if(selected!=null){
         PrismPanel("PREVIEW",selected.name){
@@ -310,6 +332,7 @@ internal class StudioLibrary(context:Context) {
             Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
                 Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);TextButton(onClick={presenting=false;library.endPresentation()}){Text("Choose next")};TextButton(onClick={presenting=false;library.endPresentation()}){Text("Done")}}
+                    if(library.automaticPreparing){CircularProgressIndicator();Text("Preparing next preview…")}
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){SelectedPreview(selected,library,foreground,true,reduced)}
                 }
             }

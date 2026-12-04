@@ -45,6 +45,10 @@ struct StudioImport: Transferable {
     @Published private(set) var confirmedNext:StudioItem?
     @Published private(set) var presentationCursor:StudioItem?
     @Published private(set) var presentationActive=false
+    @Published private(set) var automaticPreparing=false
+    private var resumeAfterPreview=false
+    private var preparationGeneration=0
+    private var preparationTask:Task<Void,Never>?
     @Published var playing=false
     @Published var restart=0
     @Published private(set) var defaults:[String:PlaybackPreferences]=[:]
@@ -127,7 +131,36 @@ struct StudioImport: Transferable {
         if pendingNext == nil{previousPreview=selected}
         playing=false;selected=item;restart+=1;pendingNext=item
     }
-    func markPreviewed(_ item:StudioItem){if !presentationActive,selected?.id==item.id,items.contains(item){if !previewed.contains(item.id){previewed.insert(item.id)}}}
+    func markPreviewed(_ item:StudioItem){
+        guard selected?.id==item.id,items.contains(item) else{return}
+        if !presentationActive || automaticPreparing{
+            if !previewed.contains(item.id){previewed.insert(item.id)}
+        }
+        if automaticPreparing && presentationActive{
+            preparationTask?.cancel();preparationTask=nil
+            automaticPreparing=false;presentationCursor=item
+            playing=resumeAfterPreview && (item.kind == .audio || item.kind == .video || preferences(item).automatic)
+            resumeAfterPreview=false
+        }
+    }
+    func previewFailed(_ item:StudioItem){
+        guard selected?.id==item.id else{return}
+        previewed.remove(item.id)
+        if automaticPreparing{endPresentation();message="Next preview unavailable. Playback stopped."}
+    }
+    private func prepareAutomatically(_ item:StudioItem){
+        playing=false;pendingNext=nil;previousPreview=nil
+        // Require fresh readiness from the new player, even if previously previewed.
+        automaticPreparing=true;resumeAfterPreview=true;preparationGeneration+=1
+        let generation=preparationGeneration
+        selected=item;restart+=1
+        preparationTask?.cancel()
+        preparationTask=Task{@MainActor [weak self] in
+            do{try await Task.sleep(for:.seconds(30))}catch{return}
+            guard let self=self,self.automaticPreparing,self.preparationGeneration==generation else{return}
+            self.previewFailed(item)
+        }
+    }
     func isPreviewed(_ item:StudioItem)->Bool{PlaybackPolicy.canPresent(id:item.id,queued:items.map(\.id),previewed:previewed)}
     func confirmNext(){
         guard pendingNext == nil,let item=selected,isPreviewed(item) else{return}
@@ -146,7 +179,7 @@ struct StudioImport: Transferable {
         playing=false;pendingNext=nil;confirmedNext=nil;previousPreview=nil
         presentationCursor=target;selected=target;restart+=1;presentationActive=true
     }
-    func endPresentation(){playing=false;presentationActive=false}
+    func endPresentation(){playing=false;automaticPreparing=false;resumeAfterPreview=false;preparationGeneration+=1;preparationTask?.cancel();preparationTask=nil;presentationActive=false}
 
     func move(_ item:StudioItem,_ offset:Int){
         guard let i=items.firstIndex(of:item),items.indices.contains(i+offset) else{return}
@@ -154,17 +187,20 @@ struct StudioImport: Transferable {
         do{try persist(next)}catch{message=error.localizedDescription}
     }
     func advance(_ direction:Int,automatic:Bool=false){
-        guard let item=selected,let i=items.firstIndex(of:item) else{return}
+        guard !automaticPreparing,let item=selected,let i=items.firstIndex(of:item) else{return}
         let prefs=preferences(item)
         if automatic && !prefs.automatic {playing=false;return}
         let next:Int?
         if presentationActive,direction>0,let override=confirmedNext,let index=items.firstIndex(of:override){
             next=index;confirmedNext=nil
-        }else if prefs.shuffle && direction>0 && !(automatic && prefs.repeatMode=="One") && items.count>1 {
-            next=items.indices.filter{$0 != i}.randomElement()
-        }else{next=PlaybackPolicy.nextIndex(count:items.count,current:i,direction:direction,repeatMode:prefs.repeatMode,automatic:automatic)}
+        }else if automatic{
+            next=PlaybackPolicy.groupNext(groups:items.map{group($0)},current:i,repeatMode:prefs.repeatMode,shuffle:prefs.shuffle)
+        }else{next=PlaybackPolicy.nextIndex(count:items.count,current:i,direction:direction,repeatMode:"Off",automatic:false)}
         guard let next=next else {playing=false;return}
         let target=items[next]
+        if presentationActive && automatic{
+            prepareAutomatically(target);return
+        }
         if presentationActive && !isPreviewed(target){
             playing=false;presentationActive=false;select(target);return
         }
@@ -176,7 +212,7 @@ struct StudioImport: Transferable {
         do {
             guard let index=items.firstIndex(of:item) else{return}
             try persist(items.filter{$0.id != item.id})
-            if selected?.id==item.id { playing=false;selected=items.isEmpty ? nil:items[min(index,items.count-1)];restart+=1 }
+            if selected?.id==item.id { endPresentation();selected=items.isEmpty ? nil:items[min(index,items.count-1)];restart+=1 }
             if pendingNext?.id==item.id{pendingNext=nil}
             if confirmedNext?.id==item.id{confirmedNext=nil}
             if presentationCursor?.id==item.id{presentationCursor=items.isEmpty ? nil:items[min(index,items.count-1)]}
@@ -318,6 +354,7 @@ struct ProjectorScreen:View {
             if let item=library.selected,let url=library.url(item){
                 VStack(spacing:12){
                     HStack{Text(item.name).font(.headline).lineLimit(2);Spacer();Button("Choose next"){library.endPresentation();presenting=false};Button("Done"){library.endPresentation();presenting=false}.padding(10)}.padding(.horizontal)
+                    if library.automaticPreparing{ProgressView("Preparing next preview…").padding(8)}
                     StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity,maxHeight:.infinity)
                 }.padding(.vertical).background(scheme == .dark ? midnight:Color.white).tint(tint)
             }
