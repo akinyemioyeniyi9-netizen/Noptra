@@ -11,6 +11,14 @@ for appearance in ("light","dark"):
         for fg in ("text","secondary","accent","warning"):
             a,b=sorted([luminance(t[bg]),luminance(t[fg])])
             assert (b+.05)/(a+.05)>=4.5,(appearance,bg,fg)
+import xml.etree.ElementTree as ET
+g=tokens["geometry"]
+assert len(g["blades"])==6 and all(len(x)==5 for x in g["blades"])
 for s in ("dark","light","mono"):
-    assert "M20 50L72 25" in (p/f"logo/light-path-{s}.svg").read_text()
+    paths=ET.parse(p/f"logo/light-path-{s}.svg").getroot().findall("{http://www.w3.org/2000/svg}path")
+    assert len(paths)==7
+    for path,poly in zip(paths,g["blades"]+[g["core"]]):
+        coords=[float(v) for v in path.attrib["d"].replace("M","").replace("L"," ").replace("Z","").replace(","," ").split()]
+        assert coords==[v for xy in poly for v in xy]
+assert tokens["motion"]["launchMs"]==2600
 print("Design token contrast and logo geometry checks passed")
