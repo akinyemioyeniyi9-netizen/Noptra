@@ -1,0 +1,38 @@
+name: Groq connectivity smoke test
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: groq-smoke-test
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.actor == 'akinyemioyeniyi9-netizen' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify GPT-OSS 120B response
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          key = os.environ.get("GROQ_API_KEY", "")
+          if not key:
+              raise SystemExit("FAIL: GROQ_API_KEY is unavailable")
+          payload = {"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": "Reply with exactly NOPTRA GROQ OK and nothing else."}], "max_completion_tokens": 256, "reasoning_effort": "low"}
+          request = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", data=json.dumps(payload).encode(), headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, method="POST")
+          try:
+              with urllib.request.urlopen(request, timeout=45) as response:
+                  result = json.load(response)
+          except urllib.error.HTTPError as error:
+              raise SystemExit("FAIL: Groq returned HTTP " + str(error.code)) from None
+          except urllib.error.URLError:
+              raise SystemExit("FAIL: Groq connection failed") from None
+          reply = result["choices"][0]["message"].get("content", "").strip()
+          if reply != "NOPTRA GROQ OK":
+              raise SystemExit("FAIL: unexpected model response (not printed)")
+          print("PASS: NOPTRA GROQ OK")
+          print("Verified model: openai/gpt-oss-120b")
+          PY
