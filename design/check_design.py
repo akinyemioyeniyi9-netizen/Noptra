@@ -57,7 +57,7 @@ print("Complete tracked-tree brand regression check passed")
 # Public interface copy and grouped content entry regression.
 for rel in ("ios/StudioMedia.swift","android/src/main/kotlin/com/skime/research/StudioMedia.kt"):
     source=(native/rel).read_text()
-    for label in ("Your world, in view.","Media, documents and presentations.","Import content","Documents","Online","Recent content"):
+    for label in ("Choose your content","Media, documents and presentations.","Import content","Documents","Online","Recent content"):
         assert label in source,(rel,label)
 for rel in ("ios/ProbeApp.swift","ios/BrandUI.swift","ios/StudioMedia.swift","android/src/main/kotlin/com/skime/research/MainActivity.kt","android/src/main/kotlin/com/skime/research/BrandUI.kt","android/src/main/kotlin/com/skime/research/StudioMedia.kt"):
     source=(native/rel).read_text().lower()
