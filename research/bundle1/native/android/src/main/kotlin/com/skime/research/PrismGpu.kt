@@ -60,7 +60,7 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
             schedule()
         }
     }
-    init { alpha=if(audioScene)1f else 0f;isOpaque=audioScene;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+    init { alpha=if(audioScene)1f else 0f;isOpaque=false;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
     // No GPU readbacks inside the emulator. The host checks the actual screen crop,
     // with the fallback excluded on the explicit debug fixture route.
     private fun reportAuditBounds(){
@@ -83,7 +83,7 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
             val gl=Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk",ignoreCase=true) || Build.HARDWARE.contains("ranchu")
             val vulkan=!gl && context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)
             val engine=if(vulkan) runCatching{Engine.create(Engine.Backend.VULKAN)}.getOrElse{Engine.create(Engine.Backend.OPENGL)} else Engine.create(Engine.Backend.OPENGL)
-            val helper=UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply { isOpaque=audioScene }
+            val helper=UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply { isOpaque=false }
             val m=ModelViewer(this,engine,uiHelper=helper,manipulator=null)
             m.view.blendMode=if(audioScene)com.google.android.filament.View.BlendMode.OPAQUE else com.google.android.filament.View.BlendMode.TRANSLUCENT
             viewer=m
