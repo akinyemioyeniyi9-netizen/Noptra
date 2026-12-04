@@ -52,6 +52,12 @@ import Foundation
         precondition(PlaybackPolicy.insertionIndex(groups:["photo","audio","photo","video"],incoming:"photo")==3)
         precondition(PlaybackPolicy.insertionIndex(groups:["photo","audio"],incoming:"document:pdf")==2)
         let ordered=["photo","audio","pdf","video"]
+        precondition(PlaybackPolicy.presentationStart(ids:ordered,confirmed:"video",cursor:"photo")==3)
+        precondition(PlaybackPolicy.presentationStart(ids:ordered,confirmed:nil,cursor:"photo")==0)
+        precondition(PlaybackPolicy.presentationStart(ids:ordered,confirmed:"removed",cursor:"audio")==1)
+        precondition(PlaybackPolicy.presentationStart(ids:ordered,confirmed:nil,cursor:nil)==0)
+        precondition(PlaybackPolicy.presentationStart(ids:["audio","photo"],confirmed:nil,cursor:nil)==0)
+        precondition(PlaybackPolicy.presentationStart(ids:[String](),confirmed:"removed",cursor:nil)==nil)
         precondition(!PlaybackPolicy.canPresent(id:"video",queued:ordered,previewed:Set(["photo"])))
         precondition(PlaybackPolicy.canPresent(id:"video",queued:ordered,previewed:Set(["photo","video"])))
         precondition(!PlaybackPolicy.canPresent(id:"removed",queued:ordered,previewed:Set(["removed"])))

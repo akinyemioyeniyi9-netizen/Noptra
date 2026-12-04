@@ -13,6 +13,12 @@ internal object PlaybackPolicy {
         return if(last<0)groups.size else last+1
     }
     fun <ID> canPresent(id:ID,queued:List<ID>,previewed:Set<ID>)=id in queued && id in previewed
+    fun <ID> presentationStart(ids:List<ID>,confirmed:ID?,cursor:ID?):Int? {
+        val next=confirmed?.let{ids.indexOf(it)} ?: -1
+        if(next>=0)return next
+        val current=cursor?.let{ids.indexOf(it)} ?: -1
+        return if(current>=0)current else if(ids.isEmpty())null else 0
+    }
     fun groupNext(groups:List<String>,current:Int,repeatMode:String,shuffle:Boolean,visited:Set<Int> = emptySet()):Int? {
         if(current !in groups.indices)return null
         if(repeatMode=="One")return current

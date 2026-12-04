@@ -129,11 +129,11 @@ class MainActivity : ComponentActivity() {
         }}){padding->
             key(tab,checks,notes){
                 val pageScroll=rememberScrollState()
-                LaunchedEffect(tab,library.selected?.id){if(tab==0)pageScroll.scrollTo(0)}
+                LaunchedEffect(tab,library.pendingNext?.id){if(tab==0&&library.pendingNext!=null)pageScroll.scrollTo(0)}
                 Column(Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(pageScroll).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                     when(tab){
-                        0 -> ProjectorScreen(library,reduced,lab.foreground,openLibrary={tab=1})
-                        1 -> StudioLibraryScreen(library,reduced,open={tab=0})
+                        0 -> ProjectorScreen(library,reduced,lab.foreground)
+                        1 -> StudioLibraryScreen(library,open={tab=0})
                         else -> {
                             if(checks)LabScreen(lab,reduced,1f)
                             else if(notes){

@@ -12,7 +12,7 @@ struct PlaybackTransport:View{
     var body:some View{
         HStack(spacing:24){
             Button{library.advance(-1)}label:{Image(systemName:"backward.end.fill").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Previous file")
-            if toggle{Button{library.playing.toggle()}label:{Image(systemName:library.playing ? "pause.fill":"play.fill").font(.title2).frame(width:56,height:56).background(.primary.opacity(0.1),in:Circle())}.accessibilityLabel(library.playing ? "Pause":"Play").disabled(library.automaticPreparing || !ready)}
+            if toggle{Button{library.playing.toggle()}label:{Image(systemName:library.playing ? "pause.fill":"play.fill").font(.title2).frame(width:56,height:56).background(.primary.opacity(0.1),in:Circle())}.accessibilityLabel(library.playing ? "Pause":"Play").disabled(library.automaticPreparing || library.pendingNext != nil || !ready)}
             Button{library.advance(1)}label:{Image(systemName:"forward.end.fill").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Next file")
         }.buttonStyle(.plain).frame(maxWidth:.infinity)
     }
@@ -86,6 +86,33 @@ struct GlobalPlaybackSettings:View{
         }.sheet(isPresented:Binding(get:{category != nil},set:{if !$0{category=nil}})){if let category=category{PlaybackPreferencesSheet(library:library,kind:category)}}
     }
 }
+struct NextPresentationChoice:View{
+    @ObservedObject var library:StudioLibrary
+    var body:some View{
+        VStack(alignment:.leading,spacing:10){
+            if let item=library.pendingNext{
+                Text("Preview this content?").font(.headline)
+                Text(item.name).font(.subheadline)
+                HStack(spacing:12){
+                    Button{library.previewOnly()}label:{Label("Preview",systemImage:"eye").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(StudioPrimaryButtonStyle())
+                    Button("Cancel"){library.cancelSelection()}.frame(minWidth:44,minHeight:44).buttonStyle(.bordered)
+                }
+            }else if let item=library.selected,library.confirmedNext?.id != item.id{
+                Button{library.confirmNext()}label:{Label("Present next",systemImage:"arrow.right.circle").frame(maxWidth:.infinity,minHeight:44)}
+                    .buttonStyle(StudioPrimaryButtonStyle()).disabled(!library.isPreviewed(item))
+                if !library.isPreviewed(item){Text("Preview must be available before presentation.").font(.caption).foregroundStyle(.secondary)}
+            }
+            if library.pendingNext==nil,let item=library.confirmedNext{
+                HStack{
+                    Label("Next: \(item.name)",systemImage:"checkmark.circle.fill").font(.subheadline).fixedSize(horizontal:false,vertical:true)
+                    Spacer(minLength:4)
+                    Button("Clear"){library.cancelNext()}.frame(minHeight:44).accessibilityLabel("Clear next presentation override")
+                }
+                Text("Your saved queue order is unchanged.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
 struct QueueList:View{
     @ObservedObject var library:StudioLibrary
     var onOpen:(()->Void)?=nil
@@ -98,7 +125,7 @@ struct QueueList:View{
                 HStack{
                     Text("\(library.items.count) \(library.items.count == 1 ? "item":"items")").font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Text("Plays in this order").font(.caption).foregroundStyle(.secondary)
+                    Text("Playback order").font(.caption).foregroundStyle(.secondary)
                 }
             }
             ForEach(Array(library.items.enumerated()),id:\.element.id){index,item in
@@ -111,7 +138,7 @@ struct QueueList:View{
                             Image(systemName:item.kind == .photo ? "photo":item.kind == .audio ? "waveform":item.kind == .document ? "doc.text":"play.rectangle").font(.title3).foregroundStyle(.tint).accessibilityHidden(true)
                             VStack(alignment:.leading,spacing:4){
                                 Text(item.name).font(.subheadline.weight(.medium)).fixedSize(horizontal:false,vertical:true)
-                                Text(library.selected?.id == item.id ? "Now showing":item.kind == .youtube ? "YouTube link":item.kind.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)
+                                Text(library.confirmedNext?.id == item.id ? "Present next":library.selected?.id == item.id ? "Previewing":item.kind.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength:0)
                             Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
