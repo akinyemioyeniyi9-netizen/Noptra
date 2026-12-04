@@ -66,6 +66,7 @@ internal class StudioLibrary(context:Context) {
     var presentationActive by mutableStateOf(false);private set
     var automaticPreparing by mutableStateOf(false);private set
     private var resumeAfterPreview=false
+    private val shuffleVisited=mutableSetOf<String>()
     var playing by mutableStateOf(false)
     var restart by mutableIntStateOf(0)
     private var defaults by mutableStateOf(readPreferences("playback_defaults"))
@@ -94,7 +95,7 @@ internal class StudioLibrary(context:Context) {
     fun select(item:StudioItem){
         if(item !in items||presentationActive)return
         if(pendingNext==null)previousPreview=selected
-        playing=false;updateQueueSelection(item);pendingNext=item
+        playing=false;shuffleVisited.clear();updateQueueSelection(item);pendingNext=item
     }
     fun markPreviewed(item:StudioItem){
         if(selected?.id!=item.id||item !in items)return
@@ -126,7 +127,7 @@ internal class StudioLibrary(context:Context) {
         val target=presentationTarget ?: return
         if(!isPreviewed(target)){select(target);return}
         playing=false;pendingNext=null;confirmedNext=null;previousPreview=null
-        presentationCursor=target;updateQueueSelection(target);presentationActive=true
+        shuffleVisited.clear();shuffleVisited.add(target.id);presentationCursor=target;updateQueueSelection(target);presentationActive=true
     }
     fun endPresentation(){playing=false;automaticPreparing=false;resumeAfterPreview=false;presentationActive=false}
 
@@ -136,17 +137,26 @@ internal class StudioLibrary(context:Context) {
         runCatching{persist(next)}.onFailure{message=it.message.orEmpty()}
     }
     fun advance(direction:Int,automatic:Boolean=false){
-        if(automaticPreparing)return
+        if(automaticPreparing||pendingNext!=null)return
         val item=selected ?: return
         val p=preferences(item)
         if(automatic&&!p.automatic){playing=false;return}
         val i=items.indexOf(item)
         val override=confirmedNext?.let{items.indexOf(it)}?.takeIf{it>=0}
-        val next=if(presentationActive&&direction>0&&override!=null){confirmedNext=null;override}else if(automatic)PlaybackPolicy.groupNext(items.map{group(it)},i,p.repeatMode,p.shuffle) else PlaybackPolicy.nextIndex(items.size,i,direction,"Off",false)
+        val next=if(presentationActive&&direction>0&&override!=null){confirmedNext=null;override}else if(automatic){
+            shuffleVisited.add(item.id)
+            val visited=items.indices.filter{items[it].id in shuffleVisited}.toSet()
+            PlaybackPolicy.groupNext(items.map{group(it)},i,p.repeatMode,p.shuffle,visited).also{index->
+                if(p.shuffle&&index!=null){
+                    if(items[index].id in shuffleVisited&&p.repeatMode=="All")shuffleVisited.clear()
+                    shuffleVisited.add(items[index].id)
+                }
+            }
+        } else PlaybackPolicy.nextIndex(items.size,i,direction,"Off",false)
         if(next==null){playing=false;return}
         val target=items[next]
         if(presentationActive&&automatic){prepareAutomatically(target);return}
-        if(presentationActive&&!isPreviewed(target)){playing=false;presentationActive=false;select(target);return}
+        if(!automatic){endPresentation();select(target);return}
         updateQueueSelection(target);pendingNext=null;previousPreview=null;if(presentationActive)presentationCursor=selected;if(automatic&&selected?.kind==MediaKind.YOUTUBE)playing=false
     }
     var message by mutableStateOf("")

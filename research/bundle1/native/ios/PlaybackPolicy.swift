@@ -20,12 +20,16 @@ enum PlaybackPolicy {
         return ids.isEmpty ? nil:0
     }
     // Automatic progression is restricted to the current group, even after manual reordering.
-    static func groupNext(groups:[String],current:Int,repeatMode:String,shuffle:Bool)->Int? {
+    static func groupNext(groups:[String],current:Int,repeatMode:String,shuffle:Bool,visited:Set<Int> = [])->Int? {
         guard groups.indices.contains(current) else{return nil}
         if repeatMode=="One"{return current}
         let matching=groups.indices.filter{groups[$0]==groups[current]}
         let remaining=matching.filter{$0>current}
-        if shuffle,let next=remaining.randomElement(){return next}
+        if shuffle{
+            let unplayed=matching.filter{$0 != current && !visited.contains($0)}
+            if let next=unplayed.randomElement(){return next}
+            return repeatMode=="All" ? (matching.filter{$0 != current}.randomElement() ?? current):nil
+        }
         if let next=remaining.first{return next}
         return repeatMode=="All" ? matching.first:nil
     }

@@ -45,6 +45,19 @@ class PlaybackPolicyTest {
   assertFalse(PlaybackPolicy.canPresent("removed",ordered,setOf("removed")))
   assertFalse(PlaybackPolicy.canPresent("video",ordered,emptySet()))
  }
+ @Test fun continuousWithinGroup(){
+  val mixed=listOf("photo","audio","photo","document:pdf","audio","document:docx","document:pdf","photo")
+  assertEquals(2,PlaybackPolicy.groupNext(mixed,0,"Off",false))
+  assertEquals(7,PlaybackPolicy.groupNext(mixed,2,"Off",false))
+  assertNull(PlaybackPolicy.groupNext(mixed,7,"Off",false))
+  assertEquals(0,PlaybackPolicy.groupNext(mixed,7,"All",false))
+  assertEquals(6,PlaybackPolicy.groupNext(mixed,3,"Off",false))
+  assertNull(PlaybackPolicy.groupNext(mixed,5,"Off",false))
+  assertEquals(4,PlaybackPolicy.groupNext(mixed,4,"One",true))
+  assertEquals(2,PlaybackPolicy.groupNext(mixed,0,"Off",true,setOf(0,7)))
+  assertNull(PlaybackPolicy.groupNext(mixed,2,"Off",true,setOf(0,2,7)))
+  assertTrue(PlaybackPolicy.groupNext(mixed,2,"All",true,setOf(0,2,7)) in listOf(0,7))
+ }
  @Test fun durationAndFormats(){
   assertEquals(1.0,PlaybackPolicy.duration(0.0),0.0)
   assertEquals(3600.0,PlaybackPolicy.duration(5000.0),0.0)

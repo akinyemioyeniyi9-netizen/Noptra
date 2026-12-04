@@ -47,6 +47,7 @@ struct StudioImport: Transferable {
     @Published private(set) var presentationActive=false
     @Published private(set) var automaticPreparing=false
     private var resumeAfterPreview=false
+    private var shuffleVisited: Set<UUID> = []
     private var preparationGeneration=0
     private var preparationTask:Task<Void,Never>?
     @Published var playing=false
@@ -129,7 +130,7 @@ struct StudioImport: Transferable {
     func select(_ item:StudioItem){
         guard items.contains(item),!presentationActive else{return}
         if pendingNext == nil{previousPreview=selected}
-        playing=false;selected=item;restart+=1;pendingNext=item
+        playing=false;shuffleVisited=[];selected=item;restart+=1;pendingNext=item
     }
     func markPreviewed(_ item:StudioItem){
         guard selected?.id==item.id,items.contains(item) else{return}
@@ -177,7 +178,7 @@ struct StudioImport: Transferable {
         guard pendingNext == nil,let target=presentationTarget else{return}
         guard isPreviewed(target) else{select(target);return}
         playing=false;pendingNext=nil;confirmedNext=nil;previousPreview=nil
-        presentationCursor=target;selected=target;restart+=1;presentationActive=true
+        shuffleVisited=[target.id];presentationCursor=target;selected=target;restart+=1;presentationActive=true
     }
     func endPresentation(){playing=false;automaticPreparing=false;resumeAfterPreview=false;preparationGeneration+=1;preparationTask?.cancel();preparationTask=nil;presentationActive=false}
 
@@ -187,22 +188,28 @@ struct StudioImport: Transferable {
         do{try persist(next)}catch{message=error.localizedDescription}
     }
     func advance(_ direction:Int,automatic:Bool=false){
-        guard !automaticPreparing,let item=selected,let i=items.firstIndex(of:item) else{return}
+        guard !automaticPreparing,pendingNext == nil,let item=selected,let i=items.firstIndex(of:item) else{return}
         let prefs=preferences(item)
         if automatic && !prefs.automatic {playing=false;return}
         let next:Int?
         if presentationActive,direction>0,let override=confirmedNext,let index=items.firstIndex(of:override){
             next=index;confirmedNext=nil
         }else if automatic{
-            next=PlaybackPolicy.groupNext(groups:items.map{group($0)},current:i,repeatMode:prefs.repeatMode,shuffle:prefs.shuffle)
+            shuffleVisited.insert(item.id)
+            let visited=Set(items.indices.filter{shuffleVisited.contains(items[$0].id)})
+            next=PlaybackPolicy.groupNext(groups:items.map{group($0)},current:i,repeatMode:prefs.repeatMode,shuffle:prefs.shuffle,visited:visited)
+            if prefs.shuffle,let next=next{
+                if shuffleVisited.contains(items[next].id) && prefs.repeatMode=="All"{shuffleVisited=[]}
+                shuffleVisited.insert(items[next].id)
+            }
         }else{next=PlaybackPolicy.nextIndex(count:items.count,current:i,direction:direction,repeatMode:"Off",automatic:false)}
         guard let next=next else {playing=false;return}
         let target=items[next]
         if presentationActive && automatic{
             prepareAutomatically(target);return
         }
-        if presentationActive && !isPreviewed(target){
-            playing=false;presentationActive=false;select(target);return
+        if !automatic{
+            endPresentation();select(target);return
         }
         selected=target;restart+=1;pendingNext=nil;previousPreview=nil
         if presentationActive{presentationCursor=selected}

@@ -62,6 +62,17 @@ import Foundation
         precondition(PlaybackPolicy.canPresent(id:"video",queued:ordered,previewed:Set(["photo","video"])))
         precondition(!PlaybackPolicy.canPresent(id:"removed",queued:ordered,previewed:Set(["removed"])))
         precondition(!PlaybackPolicy.canPresent(id:"video",queued:ordered,previewed:Set<String>()))
+        let mixed=["photo","audio","photo","document:pdf","audio","document:docx","document:pdf","photo"]
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:0,repeatMode:"Off",shuffle:false)==2)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:2,repeatMode:"Off",shuffle:false)==7)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:7,repeatMode:"Off",shuffle:false)==nil)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:7,repeatMode:"All",shuffle:false)==0)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:3,repeatMode:"Off",shuffle:false)==6)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:5,repeatMode:"Off",shuffle:false)==nil)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:4,repeatMode:"One",shuffle:true)==4)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:0,repeatMode:"Off",shuffle:true,visited:Set([0,7]))==2)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:2,repeatMode:"Off",shuffle:true,visited:Set([0,2,7]))==nil)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:2,repeatMode:"All",shuffle:true,visited:Set([0,2,7])).map{[0,7].contains($0)}==true)
         print("Swift safety, brand, document, playback and queue policy assertions passed")
     }
 }
