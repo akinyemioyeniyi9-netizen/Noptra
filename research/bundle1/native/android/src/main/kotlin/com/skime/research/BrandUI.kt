@@ -155,7 +155,7 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
                 PrismGpu(Modifier.size(145.dp),tiltX=x,tiltY=y,enabled=!frozen)
             }
             Text("Beyond the screen",color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-            Text("Your photos and videos, ready to play.",color=Color(0xFFBFCFE7),style=MaterialTheme.typography.bodyMedium)
+            Text("Your media and documents.",color=Color(0xFFBFCFE7),style=MaterialTheme.typography.bodyMedium)
         }
     }
 }

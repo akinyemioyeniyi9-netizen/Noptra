@@ -12,8 +12,12 @@ case "$platform" in
 esac
 sdk="$(xcrun --sdk "$platform" --show-sdk-path)"
 tmp="$(mktemp -d)";trap 'rm -rf "$tmp"' EXIT
-archive="$tmp/filament.tgz"
-curl --fail --location --retry 2 --silent --show-error https://github.com/google/filament/releases/download/v1.81.0/filament-v1.81.0-ios.tgz -o "$archive"
+cache="${RUNNER_TEMP:-$tmp}/skime-filament-1.81.0"
+mkdir -p "$cache"
+archive="$cache/filament.tgz"
+if ! test -f "$archive"; then
+  curl --fail --location --retry 2 --silent --show-error https://github.com/google/filament/releases/download/v1.81.0/filament-v1.81.0-ios.tgz -o "$archive"
+fi
 echo "faf99a72eb07b68f095d166f39722f7ebcd3ec5d1748e072f4ea5da9900a8f11  $archive" | shasum -a 256 -c
 tar -xzf "$archive" -C "$tmp"
 header="$(find "$tmp" -path '*/include/filament/Engine.h' -print -quit)"
@@ -22,6 +26,7 @@ dist="${header%/include/filament/Engine.h}"
 command -v ffmpeg >/dev/null || brew install ffmpeg
 python3 "$root/design/generate_launch_sound.py" "$out/launch_signature.mp3"
 python3 "$root/design/generate_prism_glb.py" "$out/prism.glb"
+python3 "$root/design/generate_audio_glb.py" "$out"
 # Select correct slices by XCFramework metadata rather than guessing archive layout.
 python3 - "$dist" "$variant" "$arch" > "$tmp/libs" <<'PY'
 import pathlib,plistlib,sys
@@ -42,7 +47,7 @@ libs=()
 while IFS= read -r lib; do libs+=("-Xlinker" "$lib");done < "$tmp/libs"
 xcrun --sdk "$platform" clang++ -target "$target" -isysroot "$sdk" -std=c++20 -fobjc-arc -I "$dist/include" -c "$src/PrismFilamentSurface.mm" -o "$tmp/prism.o"
 xcrun --sdk "$platform" swiftc -target "$target" -sdk "$sdk" -parse-as-library -D SKIME_FILAMENT -import-objc-header "$src/PrismFilamentSurface.h" \
- "$src/TorchCapability.swift" "$src/LabPolicy.swift" "$src/BrandMotion.swift" "$src/BrandUI.swift" "$src/PrismGpu.swift" "$src/OpticalLab.swift" "$src/ProjectionPolicy.swift" "$src/StudioMedia.swift" "$src/ProbeApp.swift" "$tmp/prism.o" \
+ "$src/TorchCapability.swift" "$src/LabPolicy.swift" "$src/BrandMotion.swift" "$src/BrandUI.swift" "$src/PrismGpu.swift" "$src/OpticalLab.swift" "$src/ProjectionPolicy.swift" "$src/DocumentPolicy.swift" "$src/DocumentPreview.swift" "$src/PlaybackPolicy.swift" "$src/PlaybackUI.swift" "$src/AudioVisuals.swift" "$src/StudioMedia.swift" "$src/ProbeApp.swift" "$tmp/prism.o" \
  "${libs[@]}" -lc++ -lz -framework Metal -framework MetalKit -framework QuartzCore -framework CoreVideo -framework CoreGraphics -framework CoreFoundation -framework IOSurface -framework IOKit -framework CoreMedia -framework OpenGLES -o "$out/SkimeProbe"
 mkdir -p "$out/ThirdPartyLicenses"
 cp "$dist/LICENSE" "$out/ThirdPartyLicenses/Filament-LICENSE"

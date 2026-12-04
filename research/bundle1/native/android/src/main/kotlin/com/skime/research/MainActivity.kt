@@ -35,6 +35,16 @@ private val Optical=Glacial
 private val LightColors=lightColorScheme(primary=Color(0xFF00648A),background=Color(0xFFF3F7FC),surface=Color.White,onSurface=Color(0xFF102139),onBackground=Color(0xFF102139))
 private val DarkColors=darkColorScheme(primary=Optical,background=Graphite,surface=Color(0xFF142135),onSurface=Color(0xFFF3F7FF),onBackground=Color(0xFFF3F7FF),onPrimary=Graphite)
 
+internal fun auditFixtureRoute(context:android.content.Context):String?{
+    if(!BuildConfig.DEBUG)return null
+    val emulator=android.os.Build.FINGERPRINT.contains("generic")||android.os.Build.HARDWARE.contains("ranchu")||android.os.Build.HARDWARE.contains("goldfish")
+    if(!emulator)return null
+    var host=context
+    while(host is android.content.ContextWrapper && host !is android.app.Activity){host=host.baseContext}
+    val value=(host as? android.app.Activity)?.intent?.getStringExtra("skimeFixture") ?: return null
+    val routes=listOf("library","image","video","pdf","audio-eq","transition-crossfade","transition-dissolve","transition-slide","transition-zoom","transition-3d")+(0 until 12).map{"audio-"+it}
+    return value.takeIf{it in routes}
+}
 class MainActivity : ComponentActivity() {
     private lateinit var lab: OpticalLab
     private lateinit var library: StudioLibrary
@@ -48,7 +58,7 @@ class MainActivity : ComponentActivity() {
         val reduced=runCatching { Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f }.getOrDefault(false) || getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode==true
         val previewTab=if(BuildConfig.DEBUG && intent.hasExtra("skimeTab")) intent.getIntExtra("skimeTab",0).coerceIn(0,2) else null
         val previewFrame=if(BuildConfig.DEBUG && intent.hasExtra("skimeFrame")) intent.getIntExtra("skimeFrame",2600).coerceIn(0,2600).toFloat() else null
-        setContent { val dark=isSystemInDarkTheme(); MaterialTheme(colorScheme=if(dark) DarkColors else LightColors) { Root(lab,library,reduced,previewTab,previewFrame,experiencePrefs.getBoolean("launch_sound",false),{ experiencePrefs.edit().putBoolean("launch_sound",it).apply() },{ playLaunchSound() },{ stopLaunchSound() },{ intro -> WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBars=!intro && !dark; WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightNavigationBars=!intro && !dark }) { share(it) } } }
+        setContent { val dark=isSystemInDarkTheme(); MaterialTheme(colorScheme=if(dark) DarkColors else LightColors) { Root(lab,library,reduced,previewTab,previewFrame,experiencePrefs.getBoolean("launch_sound",false),{ experiencePrefs.edit().putBoolean("launch_sound",it).apply() },{ playLaunchSound() },{ stopLaunchSound() },{ intro -> WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBars=!intro && !dark; WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightNavigationBars=false }) { share(it) } } }
     }
     override fun onResume() { super.onResume(); lab.foreground=true; lab.refresh() }
     override fun onPause() { stopLaunchSound(); lab.foreground=false; lab.stop("Application inactive"); super.onPause() }
@@ -82,6 +92,9 @@ class MainActivity : ComponentActivity() {
     var tab by remember { mutableIntStateOf(previewTab ?: 0) }
     var checks by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf(false) }
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val auditRoute=auditFixtureRoute(context)
+    LaunchedEffect(auditRoute){if(auditRoute!=null)library.prepareAuditFixture(auditRoute)}
     SideEffect { onIntroChange(intro) }
     if(intro) {
         DisposableEffect(Unit) { if(previewFrame==null && previewTab==null) startSound(); onDispose { stopSound() } }
@@ -96,14 +109,28 @@ class MainActivity : ComponentActivity() {
             }
         },bottomBar={Column{
             if(lab.engaged)Button(onClick={lab.stop("Manual stop")},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error),modifier=Modifier.fillMaxWidth().padding(8.dp).heightIn(min=48.dp)){Text("STOP LIGHT")}
-            NavigationBar(containerColor=MaterialTheme.colorScheme.surface){
-                listOf("Projector","Library","Settings").forEachIndexed{index,name->
-                    NavigationBarItem(selected=tab==index,onClick={lab.stop("Left device checks");checks=false;notes=false;tab=index},icon={PrismNavIcon(index)},label={Text(name,maxLines=1)})
+            val names=listOf("Projector","Library","Settings")
+            val choose:(Int)->Unit={index->lab.stop("Left device checks");if(tab!=index)library.endPresentation();checks=false;notes=false;tab=index}
+            if(LocalDensity.current.fontScale>=1.6f){
+                var menu by remember{mutableStateOf(false)}
+                Surface(color=MaterialTheme.colorScheme.surface){
+                    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=12.dp,vertical=4.dp)){
+                        TextButton(onClick={menu=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription="Navigation, current tab "+names[tab]}){
+                            PrismNavIcon(tab);Spacer(Modifier.width(12.dp));Text(names[tab],Modifier.weight(1f));Text("⌃")
+                        }
+                        DropdownMenu(expanded=menu,onDismissRequest={menu=false}){names.forEachIndexed{index,name->DropdownMenuItem(text={Text(name)},onClick={menu=false;choose(index)})}}
+                    }
+                }
+            }else NavigationBar(containerColor=MaterialTheme.colorScheme.surface){
+                names.forEachIndexed{index,name->
+                    NavigationBarItem(selected=tab==index,onClick={choose(index)},icon={PrismNavIcon(index)},label={Text(name,maxLines=1)})
                 }
             }
         }}){padding->
             key(tab,checks,notes){
-                Column(Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                val pageScroll=rememberScrollState()
+                LaunchedEffect(tab,library.pendingNext?.id){if(tab==0&&library.pendingNext!=null)pageScroll.scrollTo(0)}
+                Column(Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(pageScroll).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                     when(tab){
                         0 -> ProjectorScreen(library,reduced,lab.foreground)
                         1 -> StudioLibraryScreen(library,open={tab=0})
@@ -114,11 +141,12 @@ class MainActivity : ComponentActivity() {
                                 lab.records.forEachIndexed{index,record->PrismPanel("NOTE "+(lab.records.size-index),"Observation"){Text(record)}}
                                 if(lab.records.isNotEmpty()){Button(onClick={share(lab.records.joinToString("\n\n"))}){Text("Share observations")};OutlinedButton(onClick={lab.clear()}){Text("Delete all observations")}}
                             }else{
-                                PrismPanel("SKIME","Beyond the screen"){PrismWordmark(color=MaterialTheme.colorScheme.onBackground)}
+                                PrismPanel("PLAYBACK","Playback preferences"){GlobalPlaybackSettings(library)}
                                 PrismPanel("OUTPUT","Device capability"){
                                     Text("On-device media preview is available. Physical image projection is not established on this phone.")
-                                    Button(onClick={checks=true}){Text("Device checks")}
-                                    OutlinedButton(onClick={notes=true}){Text("Device observations")}
+                                    var advanced by remember{mutableStateOf(false)}
+                                    TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Hide advanced diagnostics" else "Advanced diagnostics")}
+                                    if(advanced){Button(onClick={checks=true}){Text("Device checks")};OutlinedButton(onClick={notes=true}){Text("Device observations")}}
                                 }
                                 PrismPanel("EXPERIENCE","Launch sound"){Row(verticalAlignment=Alignment.CenterVertically){Text("Signature launch sound",Modifier.weight(1f));Switch(checked=sound,onCheckedChange={sound=it;onSoundChange(it)})};Text("Optional stereo sound on next launch. Respects silent mode and reduced motion.")}
                                 PrismPanel("LOCAL BY DESIGN","Privacy"){Text("Media is stored locally. YouTube opens in an external player only when requested. No account required.")}

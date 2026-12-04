@@ -22,6 +22,92 @@ import Foundation
         for input in ["http://youtu.be/dQw4w9WgXcQ","https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ","https://user@youtube.com/watch?v=dQw4w9WgXcQ","https://youtu.be/abc","https://www.youtube.com:444/watch?v=dQw4w9WgXcQ"] {
             precondition(VideoLinks.youtubeURL(input)==nil)
         }
-        print("Swift safety, brand motion, media link and target geometry assertions passed")
+        for ext in ["PDF","ppt","pptx","pps","ppsx","doc","docx","xls","xlsx","csv","odt","odp","ods","txt","rtf","md"] { precondition(DocumentPolicy.supports(ext)) }
+        for ext in ["exe","html","zip","js",""] { precondition(!DocumentPolicy.supports(ext)) }
+        precondition(DocumentPolicy.label("pptx")=="Presentation" && DocumentPolicy.label("XLSX")=="Spreadsheet")
+        precondition(PlaybackPolicy.nextIndex(count:3,current:0,direction:1,repeatMode:"Off",automatic:false)==1)
+        precondition(PlaybackPolicy.nextIndex(count:3,current:2,direction:1,repeatMode:"Off",automatic:true)==nil)
+        precondition(PlaybackPolicy.nextIndex(count:3,current:2,direction:1,repeatMode:"All",automatic:true)==0)
+        precondition(PlaybackPolicy.nextIndex(count:3,current:1,direction:1,repeatMode:"One",automatic:true)==1)
+        precondition(PlaybackPolicy.nextIndex(count:3,current:1,direction:-1,repeatMode:"One",automatic:false)==0)
+        precondition(PlaybackPolicy.duration(0)==1 && PlaybackPolicy.duration(4000)==3600)
+        precondition(PlaybackPolicy.visualNames.count==12 && PlaybackPolicy.audioExtensions.contains("mp3"))
+        precondition(!PlaybackPreferences().automatic)
+        let group=PlaybackPolicy.queueGroup
+        precondition(group("photo","jpg")==group("photo","png"))
+        precondition(group("audio","mp3")==group("audio","wav"))
+        precondition(group("video","mp4")==group("video","mov"))
+        precondition(group("document","PDF")==group("document","pdf"))
+        precondition(group("document","doc") != group("document","docx"))
+        precondition(group("document","ppt") != group("document","pptx"))
+        let imported=[("photo","jpg"),("audio","mp3"),("document","PDF"),("video","mp4"),("photo","png"),("document","docx"),("audio","wav"),("document","pdf"),("video","mov"),("document","pptx"),("document","DOCX"),("youtube",""),("document","pptx")]
+        var groups:[String]=[]
+        var ids:[Int]=[]
+        for (id,entry) in imported.enumerated(){
+            let key=group(entry.0,entry.1),index=PlaybackPolicy.insertionIndex(groups:groups,incoming:key)
+            groups.insert(key,at:index);ids.insert(id,at:index)
+        }
+        precondition(ids == [0,4,1,6,2,7,3,8,5,10,9,12,11])
+        precondition(PlaybackPolicy.insertionIndex(groups:[],incoming:"photo")==0)
+        precondition(PlaybackPolicy.insertionIndex(groups:["photo","audio","photo","video"],incoming:"photo")==3)
+        precondition(PlaybackPolicy.insertionIndex(groups:["photo","audio"],incoming:"document:pdf")==2)
+        let ordered=["photo","audio","pdf","video"]
+        precondition(PlaybackPolicy.presentationStart(ids:ordered,confirmed:"video",cursor:"photo")==3)
+        precondition(PlaybackPolicy.presentationStart(ids:ordered,confirmed:nil,cursor:"photo")==0)
+        precondition(PlaybackPolicy.presentationStart(ids:ordered,confirmed:"removed",cursor:"audio")==1)
+        precondition(PlaybackPolicy.presentationStart(ids:ordered,confirmed:nil,cursor:nil)==0)
+        precondition(PlaybackPolicy.presentationStart(ids:["audio","photo"],confirmed:nil,cursor:nil)==0)
+        precondition(PlaybackPolicy.presentationStart(ids:[String](),confirmed:"removed",cursor:nil)==nil)
+        precondition(!PlaybackPolicy.canPresent(id:"video",queued:ordered,previewed:Set(["photo"])))
+        precondition(PlaybackPolicy.canPresent(id:"video",queued:ordered,previewed:Set(["photo","video"])))
+        precondition(!PlaybackPolicy.canPresent(id:"removed",queued:ordered,previewed:Set(["removed"])))
+        precondition(!PlaybackPolicy.canPresent(id:"video",queued:ordered,previewed:Set<String>()))
+        let mixed=["photo","audio","photo","document:pdf","audio","document:docx","document:pdf","photo"]
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:0,repeatMode:"Off",shuffle:false)==2)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:2,repeatMode:"Off",shuffle:false)==7)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:7,repeatMode:"Off",shuffle:false)==nil)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:7,repeatMode:"All",shuffle:false)==0)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:3,repeatMode:"Off",shuffle:false)==6)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:5,repeatMode:"Off",shuffle:false)==nil)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:4,repeatMode:"One",shuffle:true)==4)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:0,repeatMode:"Off",shuffle:true,visited:Set([0,7]))==2)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:2,repeatMode:"Off",shuffle:true,visited:Set([0,2,7]))==nil)
+        precondition(PlaybackPolicy.groupNext(groups:mixed,current:2,repeatMode:"All",shuffle:true,visited:Set([0,2,7])).map{[0,7].contains($0)}==true)
+        for style in ["None","Crossfade","Slide","Dissolve","Zoom","3D","invalid"]{
+            for progress in [0.0,0.25,0.5,1.0,-1,2,Double.nan]{
+                let f=PresentationMotion.frame(style,progress,reduced:false)
+                precondition((0...1).contains(f.opacity) && (0.9...1).contains(f.scale))
+                let r=PresentationMotion.frame(style,progress,reduced:true)
+                precondition(r.opacity==1 && r.offset==0 && r.rotation==0 && r.scale==1)
+            }
+        }
+        precondition(PresentationMotion.sleepSeconds(-1)==0 && PresentationMotion.sleepSeconds(15)==900 && PresentationMotion.sleepSeconds(999)==10800)
+        precondition(AudioEqualizerPolicy.gains([9,-18,Double.nan,1]) == [6,-12,0])
+        precondition(AudioEqualizerPolicy.gains([]) == [0,0,0])
+        precondition(AudioEqualizerPolicy.headroom([6,-4,3]) == -9)
+        precondition(AudioEqualizerPolicy.headroom([-2,-4,-6]) == 0)
+        var oldPreferences=PlaybackPreferences()
+        oldPreferences.automatic=true;oldPreferences.duration=23
+        let oldData=try! JSONEncoder().encode(oldPreferences)
+        precondition((try! JSONDecoder().decode(PlaybackPreferences.self,from:oldData)).eqGains == [0,0,0])
+        oldPreferences.equalizer=[6,-4,3]
+        let encoded=try! JSONEncoder().encode(oldPreferences)
+        let restored=try! JSONDecoder().decode(PlaybackPreferences.self,from:encoded)
+        precondition(restored.eqGains == [6,-4,3] && restored.automatic && restored.duration==23)
+        precondition(Set((0..<324).map{PresentationMotion.dissolveThreshold($0)}).count==324)
+        precondition(PresentationMotion.outgoingOpacity("Crossfade",0.5,reduced:false)==1)
+        precondition(PresentationMotion.outgoingOpacity("Dissolve",0.5,reduced:false)==1)
+        precondition(PresentationMotion.outgoingOpacity("Crossfade",1,reduced:false)==0)
+        precondition(PresentationMotion.outgoingOpacity("Crossfade",0.5,reduced:true)==0)
+        precondition(PresentationMotion.outgoingOpacity("Slide",0.5,reduced:false)==0)
+        var motion=ReactiveAudioMotion()
+        motion.ingest(bass:1,mid:0.8,high:0.6,amplitude:0.7)
+        for _ in 0..<8{motion.tick(0.067)}
+        precondition(motion.energy>0 && motion.lift>0 && motion.spark>0 && motion.angle>0 && motion.pulse>0)
+        motion.ingest(bass:Double.nan,mid:-4,high:Double.infinity,amplitude:0)
+        for _ in 0..<100{motion.tick(0.067)}
+        precondition(motion.energy<0.001 && motion.spark<0.001 && motion.pulse<0.001)
+        precondition(ReactiveAudioMotion.bounded(10)==1 && ReactiveAudioMotion.bounded(Double.nan)==0)
+        print("Swift safety, brand, document, playback and queue policy assertions passed")
     }
 }
