@@ -256,7 +256,7 @@ internal class StudioLibrary(context:Context) {
 @Composable internal fun ProjectorScreen(library:StudioLibrary,reduced:Boolean,foreground:Boolean){
     val scope=rememberCoroutineScope()
     DisposableEffect(Unit){onDispose{library.endPresentation()}}
-    LaunchedEffect(foreground){if(!foreground)library.playing=false}
+    LaunchedEffect(foreground){if(!foreground)library.endPresentation()}
     var busy by remember{mutableStateOf(false)}
     var link by remember{mutableStateOf("")}
     var source by remember{mutableStateOf("")}

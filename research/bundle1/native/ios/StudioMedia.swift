@@ -271,6 +271,7 @@ struct ProjectorScreen:View {
     @ObservedObject var library:StudioLibrary
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var picker:PhotosPickerItem?
     @State private var filePicker=false
     @State private var photoPicker=false
@@ -349,6 +350,7 @@ struct ProjectorScreen:View {
                 Spacer(minLength:0)
             }.padding(24).presentationDetents([.medium,.large]).presentationDragIndicator(.visible).tint(tint)
         }
+        .onChange(of:scenePhase){_,phase in if phase != .active{library.endPresentation()}}
         .onChange(of:library.presentationActive){_,active in if !active{presenting=false}}
         .fullScreenCover(isPresented:$presenting,onDismiss:{library.endPresentation()}){
             if let item=library.selected,let url=library.url(item){

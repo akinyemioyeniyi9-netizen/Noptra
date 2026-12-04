@@ -33,7 +33,7 @@ import java.io.File
 @Composable internal fun PlaybackTransport(library:StudioLibrary,toggle:Boolean=true){
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
         OutlinedButton(onClick={library.advance(-1)}){Text("Previous")}
-        if(toggle)Button(onClick={library.playing=!library.playing}){Text(if(library.playing)"Pause" else "Play")}
+        if(toggle)Button(onClick={library.playing=!library.playing},enabled=!library.automaticPreparing){Text(if(library.playing)"Pause" else "Play")}
         OutlinedButton(onClick={library.advance(1)}){Text("Next")}
     }
 }
@@ -146,14 +146,16 @@ import java.io.File
     var rotation by remember{mutableFloatStateOf(0f)}
     var x by remember{mutableFloatStateOf(0f)}
     var y by remember{mutableFloatStateOf(0f)}
+    var decoded by remember(file){mutableStateOf(false)}
     val bitmap by produceState<Bitmap?>(null,file){
         value=withContext(Dispatchers.IO){runCatching{
             val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeFile(file.path,bounds)
             var sample=1;while(maxOf(bounds.outWidth,bounds.outHeight)/sample>2000)sample*=2
             BitmapFactory.decodeFile(file.path,BitmapFactory.Options().apply{inSampleSize=sample})
         }.getOrNull()}
+        decoded=true
     }
-    LaunchedEffect(bitmap){if(bitmap!=null)library.markPreviewed(item)}
+    LaunchedEffect(bitmap,decoded){if(decoded){if(bitmap!=null)library.markPreviewed(item)else library.previewFailed(item)}}
     Box(Modifier.fillMaxWidth().heightIn(min=200.dp,max=if(fullScreen)650.dp else 300.dp).clip(RoundedCornerShape(14.dp))){
         bitmap?.let{Image(it.asImageBitmap(),item.name,Modifier.fillMaxWidth().graphicsLayer{scaleX=zoom;scaleY=zoom;rotationZ=rotation;translationX=x;translationY=y}.pointerInput(Unit){detectTransformGestures{_,pan,z,_ ->zoom=(zoom*z).coerceIn(1f,4f);if(zoom>1){x+=pan.x;y+=pan.y}}},contentScale=ContentScale.Fit)} ?: Text("Image loading or unavailable")
     }
@@ -186,9 +188,9 @@ import java.io.File
             mp.setDataSource(file.path)
             mp.setOnPreparedListener{ready=true;length=it.duration.coerceAtLeast(0).toFloat();library.markPreviewed(item)}
             mp.setOnCompletionListener{library.advance(1,true);if(!library.playing)runCatching{it.seekTo(0)}}
-            mp.setOnErrorListener{_,_,_->error=true;library.playing=false;true}
+            mp.setOnErrorListener{_,_,_->error=true;library.playing=false;library.previewFailed(item);true}
             player=mp;mp.prepareAsync()
-        }catch(e:Exception){error=true;library.playing=false}
+        }catch(e:Exception){error=true;library.playing=false;library.previewFailed(item)}
         onDispose{runCatching{mp.release()};player=null}
     }
     LaunchedEffect(ready,library.playing,foreground,p.speed,volume){
@@ -196,7 +198,7 @@ import java.io.File
         if(ready&&mp!=null){
             runCatching{
                 mp.setVolume(volume,volume)
-                if(library.playing&&foreground){mp.playbackParams=mp.playbackParams.setSpeed(p.speed);mp.start()}else if(mp.isPlaying)mp.pause()
+                if(library.playing&&!library.automaticPreparing&&foreground){mp.playbackParams=mp.playbackParams.setSpeed(p.speed);mp.start()}else if(mp.isPlaying)mp.pause()
             }.onFailure{error=true;library.playing=false}
             while(true){position=runCatching{mp.currentPosition.toFloat()}.getOrDefault(0f);delay(150)}
         }

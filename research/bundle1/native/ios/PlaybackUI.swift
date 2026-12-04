@@ -11,7 +11,7 @@ struct PlaybackTransport:View{
     var body:some View{
         HStack(spacing:24){
             Button{library.advance(-1)}label:{Image(systemName:"backward.end.fill").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Previous file")
-            if toggle{Button{library.playing.toggle()}label:{Image(systemName:library.playing ? "pause.fill":"play.fill").font(.title2).frame(width:56,height:56).background(.primary.opacity(0.1),in:Circle())}.accessibilityLabel(library.playing ? "Pause":"Play")}
+            if toggle{Button{library.playing.toggle()}label:{Image(systemName:library.playing ? "pause.fill":"play.fill").font(.title2).frame(width:56,height:56).background(.primary.opacity(0.1),in:Circle())}.accessibilityLabel(library.playing ? "Pause":"Play").disabled(library.automaticPreparing)}
             Button{library.advance(1)}label:{Image(systemName:"forward.end.fill").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Next file")
         }.buttonStyle(.plain).frame(maxWidth:.infinity)
     }
@@ -194,7 +194,7 @@ struct ImagePresentation:View{
                 Button{zoom=1;rotation=0;offset = .zero;savedOffset = .zero}label:{Text("Reset")}
             }.font(.caption).buttonStyle(.bordered)
         }.task(id:url){
-            if let source=CGImageSourceCreateWithURL(url as CFURL,nil),let img=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:2000] as CFDictionary){image=UIImage(cgImage:img);library.markPreviewed(item)}
+            if let source=CGImageSourceCreateWithURL(url as CFURL,nil),let img=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:2000] as CFDictionary){image=UIImage(cgImage:img);library.markPreviewed(item)}else{library.previewFailed(item)}
         }
         .sheet(isPresented:$preferences){PlaybackPreferencesSheet(library:library,kind:item.kind,item:item).presentationDetents([.medium,.large])}
         .task(id:"\(library.playing)-\(p.automatic)-\(p.duration)-\(phase)-\(preferences)"){
@@ -266,13 +266,13 @@ struct NativeMediaPresentation:View{
             while !Task.isCancelled{levels=await AudioSpectrum.analyse(url,position:position);do{try await Task.sleep(for:.milliseconds(500))}catch{return}}
         }
         .task(id:library.playing){
-            if library.playing && phase == .active{player.playImmediately(atRate:Float(prefs.speed))}else{player.pause()}
+            if library.playing && !library.automaticPreparing && phase == .active{player.playImmediately(atRate:Float(prefs.speed))}else{player.pause()}
             while !Task.isCancelled{
                 do{try await Task.sleep(for:.milliseconds(150))}catch{return}
                 let seconds=player.currentTime().seconds
                 if seconds.isFinite{position=max(0,seconds)}
                 if player.currentItem?.status == .readyToPlay{library.markPreviewed(item)}
-                if player.currentItem?.status == .failed{error=true;library.playing=false;return}
+                if player.currentItem?.status == .failed{error=true;library.playing=false;library.previewFailed(item);return}
             }
         }
         .task(id:"\(controls)-\(library.playing)-\(fullScreen)-\(prefs.autoHide)-\(preferences)"){

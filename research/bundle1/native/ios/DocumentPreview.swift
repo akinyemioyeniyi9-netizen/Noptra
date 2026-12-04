@@ -47,7 +47,7 @@ struct PDFPresentation:View {
                 PlaybackTransport(library:library,item:item)
             } else {ContentUnavailableView("PDF unavailable",systemImage:"doc.badge.ellipsis",description:Text("The file may be damaged, empty or password protected."))}
         }
-        .task(id:url){document=PDFDocument(url:url);page=0;if let doc=document,!doc.isLocked,doc.pageCount>0,doc.page(at:0) != nil{library.markPreviewed(item)}}
+        .task(id:url){document=PDFDocument(url:url);page=0;if let doc=document,!doc.isLocked,doc.pageCount>0,doc.page(at:0) != nil{library.markPreviewed(item)}else{library.previewFailed(item)}}
         .sheet(isPresented:$settings){PlaybackPreferencesSheet(library:library,kind:.document,item:item)}
         .task(id:"\(library.playing)-\(library.preferences(item).automatic)-\(library.preferences(item).duration)-\(phase)-\(settings)"){
             guard library.playing,library.preferences(item).automatic,phase == .active,!settings else{return}
@@ -97,20 +97,20 @@ struct DocumentPresentation:View {
             .task(id:url){
                 do {
                     let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-                    guard size>0,size<=2_000_000 else {failed=true;return}
+                    guard size>0,size<=2_000_000 else {failed=true;library.previewFailed(item);return}
                     text=try String(contentsOf:url,encoding:.utf8);library.markPreviewed(item)
-                }catch{failed=true}
+                }catch{failed=true;library.previewFailed(item)}
             }
         } else if QLPreviewController.canPreview(url as NSURL) {
             VStack(alignment:.leading,spacing:8){
                 Text("System document preview · layout and animation support vary").font(.caption).foregroundStyle(.secondary)
                 QuickLookSurface(url:url).id(url).frame(minHeight:280)
-                if !library.isPreviewed(item){Button("I have reviewed this preview"){library.markPreviewed(item)}.buttonStyle(.bordered)}
+                if library.isPreviewed(item){Color.clear.frame(height:0).task{library.markPreviewed(item)}}else if !library.automaticPreparing{Button("I have reviewed this preview"){library.markPreviewed(item)}.buttonStyle(.bordered)}else{Color.clear.frame(height:0).task{library.previewFailed(item)}}
             }
         }else{
             VStack(spacing:12){
                 ContentUnavailableView("Preview unavailable",systemImage:"doc",description:Text("This file is saved. Open it in a compatible application."))
-                ShareLink(item:url){Label("Open or share file",systemImage:"square.and.arrow.up")}
+                ShareLink(item:url){Label("Open or share file",systemImage:"square.and.arrow.up")}.task{library.previewFailed(item)}
             }
         }
         PlaybackTransport(library:library,item:item,toggle:false)
