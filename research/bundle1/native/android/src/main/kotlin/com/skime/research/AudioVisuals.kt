@@ -106,7 +106,7 @@ private fun sample(file:File,positionMs:Float):AudioLevels {
             }
         }
     }
-    if(playing&&!reduced&&!power.isPowerSaveMode&&(android.os.Build.VERSION.SDK_INT<29||power.currentThermalStatus<PowerManager.THERMAL_STATUS_SERIOUS)){
+    if(playing&&!reduced&&!power.isPowerSaveMode&&(android.os.Build.VERSION.SDK_INT<29||power.currentThermalStatus<PowerManager.THERMAL_STATUS_SEVERE)){
         AudioGpuScene(scene,elapsed*.22f,levels.amplitude*p.visualIntensity,Modifier.align(Alignment.TopCenter).fillMaxWidth().height(300.dp))
     }
     }
