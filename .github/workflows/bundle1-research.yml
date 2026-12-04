@@ -83,11 +83,11 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
-          if [ ! -f "$sdk/platforms/android-37/android.jar" ]; then
+          if [ ! -f "$sdk/platforms/android-37/android.jar" ] && [ ! -f "$sdk/platforms/android-37.0/android.jar" ]; then
             manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -1)"
             test -n "$manager"
             yes | "$manager" --sdk_root="$sdk" --licenses >/dev/null || true
-            "$manager" --sdk_root="$sdk" "platforms;android-37"
+            "$manager" --sdk_root="$sdk" "platforms;android-37.0"
           fi
           curl --fail --location --silent --show-error https://services.gradle.org/distributions/gradle-9.6.1-bin.zip -o /tmp/gradle.zip
           echo "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  /tmp/gradle.zip" | sha256sum --check
