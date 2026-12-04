@@ -50,6 +50,12 @@ struct RootView: View {
                 }
             }
         }
+        .onAppear {
+            #if targetEnvironment(simulator)
+            let marker = FileManager.default.temporaryDirectory.appendingPathComponent("lumit-ui-ready")
+            try? Data("root-visible".utf8).write(to: marker, options:.atomic)
+            #endif
+        }
         .onChange(of:phase) { _, new in if new != .active { stopLaunchSound(); lab.stop("Application inactive") } }
         .onChange(of:reduced) { _, value in if value { stopLaunchSound() } }
         .onChange(of:tab) { _, _ in lab.stop("Left laboratory") }
