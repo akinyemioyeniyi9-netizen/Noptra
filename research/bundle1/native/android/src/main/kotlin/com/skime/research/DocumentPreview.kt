@@ -8,7 +8,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -48,6 +51,8 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
     var count by remember(file){mutableIntStateOf(0)}
     var rotate by remember(file){mutableIntStateOf(0)}
     var zoom by remember(file){mutableFloatStateOf(1f)}
+    var panX by remember(file,page){mutableFloatStateOf(0f)}
+    var panY by remember(file,page){mutableFloatStateOf(0f)}
     var choosePage by remember{mutableStateOf(false)}
     var pageEntry by remember{mutableStateOf("")}
     var outgoing by remember(file){mutableStateOf<StudioSnapshot?>(null)}
@@ -64,8 +69,23 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
     if(failed)Text("PDF unavailable: damaged, empty or password protected.")
     else if(result==null)CircularProgressIndicator()
     else{
-        Box(Modifier.fillMaxWidth().heightIn(min=240.dp).horizontalScroll(rememberScrollState())){
-            StudioEntrance(p.transition,item.id+"-page-"+page,reduced,outgoing){Image(result!!.bitmap.asImageBitmap(),"PDF page "+(page+1),Modifier.fillMaxWidth().heightIn(max=600.dp).graphicsLayer{rotationZ=rotate.toFloat();scaleX=zoom;scaleY=zoom;clip=true},contentScale=ContentScale.Fit)}
+        Box(Modifier.fillMaxWidth().height(320.dp).clipToBounds(),contentAlignment=Alignment.Center){
+            val bitmap=result!!.bitmap
+            val display=remember(bitmap,rotate){
+                if(rotate==0)bitmap else Bitmap.createBitmap(bitmap,0,0,bitmap.width,bitmap.height,android.graphics.Matrix().apply{postRotate(rotate.toFloat())},true)
+            }
+            StudioEntrance(p.transition,item.id+"-page-"+page,reduced,outgoing){
+                Image(display.asImageBitmap(),"PDF page "+(page+1),Modifier.fillMaxSize()
+                    .pointerInput(display){detectTransformGestures{_,pan,scale,_->
+                        zoom=(zoom*scale).coerceIn(1f,3f)
+                        val fit=minOf(size.width.toFloat()/display.width,size.height.toFloat()/display.height)
+                        val limitX=((display.width*fit*zoom-size.width)/2).coerceAtLeast(0f)
+                        val limitY=((display.height*fit*zoom-size.height)/2).coerceAtLeast(0f)
+                        panX=(panX+pan.x).coerceIn(-limitX,limitX);panY=(panY+pan.y).coerceIn(-limitY,limitY)
+                    }}
+                    .graphicsLayer{scaleX=zoom;scaleY=zoom;translationX=panX;translationY=panY},
+                    contentScale=ContentScale.Fit)
+            }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             OutlinedButton(onClick={page--},enabled=page>0){Text("Previous")}
@@ -73,8 +93,11 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
             OutlinedButton(onClick={page++},enabled=page+1<count){Text("Next")}
         }
         Text("Zoom: "+String.format(java.util.Locale.ROOT,"%.1f×",zoom))
-        Slider(value=zoom,onValueChange={zoom=it},valueRange=1f..3f)
-        OutlinedButton(onClick={rotate=(rotate+90)%360}){Text("Rotate")}
+        Slider(value=zoom,onValueChange={zoom=it;panX=0f;panY=0f},valueRange=1f..3f)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            OutlinedButton(onClick={rotate=(rotate+90)%360;zoom=1f;panX=0f;panY=0f}){Text("Rotate")}
+            TextButton(onClick={zoom=1f;panX=0f;panY=0f}){Text("Fit page")}
+        }
         TextButton(onClick={settings=true}){Text("Document preferences")}
         PlaybackTransport(library,toggle=p.automatic,ready=result!=null)
     }

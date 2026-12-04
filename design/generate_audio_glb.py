@@ -61,6 +61,21 @@ def build(index,path):
         for j in range(3):
             ring(.64,.06,j*math.pi/3,j,2)
         jewel(0,0,0,.18)
+    # Distinct high-contrast secondary geometry adds parallax and depth without textures.
+    # Preserve the original scene silhouette and the 1 MiB resource ceiling.
+    split=len(pos)
+    if index in (1,6,10):
+        for j in range(18):
+            t=(j/17-.5)*2.0
+            jewel(t,.34*math.sin(t*4+index),.46*math.cos(t*3),.033,1.6)
+    elif index in (2,4,9):
+        for j in range(22):
+            a=j*TAU/22;rad=.84+.10*math.sin(j*1.7+index)
+            jewel(rad*math.cos(a),rad*math.sin(a),.52*math.sin(a*3),.038,1.8)
+    else:
+        for j in range(24):
+            a=j*TAU/24;rad=.92+.06*math.sin(a*(index%4+2))
+            jewel(rad*math.cos(a),rad*math.sin(a)*.73,.37*math.sin(a*2+index),.029+(j%4)*.006,1.3)
     def accessor(rows,position=False):
         off=len(blob)
         for row in rows:blob.extend(struct.pack("<3f",*row))
@@ -70,7 +85,12 @@ def build(index,path):
         access.append(d);return len(access)-1
     c=COLORS[index]
     materials=[dict(name=NAMES[index],doubleSided=True,pbrMetallicRoughness=dict(baseColorFactor=list(c)+[1],metallicFactor=.65 if index in (0,5,8,11) else .18,roughnessFactor=.25 if index in (0,5,8,11) else .42),emissiveFactor=[x*.28 for x in c])]
-    meshes=[dict(primitives=[dict(attributes=dict(POSITION=accessor(pos,True),NORMAL=accessor(norm)),material=0,mode=4)])]
+    accent=tuple(min(1,.36+.70*x) for x in c)
+    materials.append(dict(name=NAMES[index]+" · light accents",doubleSided=True,pbrMetallicRoughness=dict(baseColorFactor=list(accent)+[1],metallicFactor=.12,roughnessFactor=.34),emissiveFactor=[x*.65 for x in accent]))
+    meshes=[dict(primitives=[
+        dict(attributes=dict(POSITION=accessor(pos[:split],True),NORMAL=accessor(norm[:split])),material=0,mode=4),
+        dict(attributes=dict(POSITION=accessor(pos[split:],True),NORMAL=accessor(norm[split:])),material=1,mode=4)
+    ])]
     nodes=[dict(mesh=0,name=NAMES[index])]
     d=dict(asset=dict(version="2.0",generator="Skime original audio geometry"),scene=0,scenes=[dict(nodes=[0])],nodes=nodes,meshes=meshes,materials=materials,accessors=access,bufferViews=views,buffers=[dict(byteLength=len(blob))])
     raw=json.dumps(d,separators=(",",":")).encode();raw+=b" "*((-len(raw))%4);blob+=b"\0"*((-len(blob))%4)

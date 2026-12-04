@@ -332,20 +332,26 @@ struct ProjectorScreen:View {
     @ViewBuilder private var workspacePreview:some View{
         if let item=library.selected,let url=library.url(item) {
             VStack(alignment:.leading,spacing:12){
+                if library.pendingNext != nil || library.confirmedNext != nil {NextPresentationChoice(library:library)}
+                if library.pendingNext==nil,let target=library.presentationTarget{
+                    let layout=textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing:8)):AnyLayout(HStackLayout(spacing:8))
+                    layout{
+                        if library.confirmedNext==nil{
+                            Button{library.confirmNext()}label:{Text("Present next").frame(maxWidth:.infinity,minHeight:44)}
+                                .buttonStyle(.bordered).disabled(!library.isPreviewed(item))
+                        }
+                        Button{library.beginPresentation();presenting=library.presentationActive}label:{
+                            Text(library.isPreviewed(target) ? "Full screen":"Preview next item").frame(maxWidth:.infinity,minHeight:44)
+                        }.buttonStyle(StudioPrimaryButtonStyle()).disabled(library.automaticPreparing)
+                    }
+                    if library.confirmedNext?.id != target.id{Text("Presentation target: \(target.name)").font(.caption).foregroundStyle(.secondary)}
+                }
                 if item.kind == .audio{
                     if !presenting{StudioPreview(library:library,item:item,url:url).id("\(item.id)-\(library.restart)")}
                 }else{
                     PrismPanel(title:"PREVIEW",subtitle:item.name){
                         if !presenting{StudioPreview(library:library,item:item,url:url).id("\(item.id)-\(library.restart)")}
                     }
-                }
-                NextPresentationChoice(library:library)
-                if library.pendingNext==nil,let target=library.presentationTarget{
-                    if library.confirmedNext?.id != target.id{Text("Presentation target: \(target.name)").font(.caption).foregroundStyle(.secondary)}
-                    Button{library.beginPresentation();presenting=library.presentationActive}label:{
-                        Label(library.isPreviewed(target) ? "Full-screen presentation":"Preview next item",systemImage:library.isPreviewed(target) ? "arrow.up.left.and.arrow.down.right":"eye")
-                            .frame(maxWidth:.infinity,minHeight:44)
-                    }.buttonStyle(StudioPrimaryButtonStyle()).disabled(library.automaticPreparing)
                 }
             }.id("preview")
         }else{
@@ -418,7 +424,13 @@ struct ProjectorScreen:View {
                 VStack(spacing:12){
                     HStack{if item.kind != .audio{Text(item.name).font(.headline).lineLimit(2)};Spacer();Button("Choose next"){library.endPresentation();presenting=false};Button("Done"){library.endPresentation();presenting=false}.padding(10)}.padding(.horizontal)
                     if library.automaticPreparing{ProgressView("Preparing next preview…").padding(8)}
-                    StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity,maxHeight:.infinity)
+                    if item.kind == .video{
+                        StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity,maxHeight:.infinity)
+                    }else{
+                        ScrollView{
+                            StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity)
+                        }
+                    }
                 }.padding(.vertical).background(scheme == .dark ? midnight:Color.white).tint(tint)
             }
         }

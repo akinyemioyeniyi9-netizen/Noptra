@@ -232,13 +232,13 @@ internal sealed interface StudioSnapshot{
         outgoing=if(auditTransition)library.auditTransitionSource else previous
         library.markPreviewed(item)
     }else library.previewFailed(item)}}
-    Box(Modifier.fillMaxWidth().heightIn(min=200.dp,max=if(fullScreen)650.dp else 300.dp).clip(RoundedCornerShape(14.dp))){
+    Box(Modifier.fillMaxWidth().height(if(fullScreen)440.dp else 252.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black),contentAlignment=Alignment.Center){
         bitmap?.let{StudioEntrance(p.transition,item.id+"-"+library.restart,reduced,outgoing,auditMidpoint=auditTransition,onAuditFrame={
             if(auditTransition&&library.selected?.id==item.id&&library.auditTransitionSource!=null){
                 library.auditTransitionStyle=p.transition
                 android.util.Log.i("SkimeAudit","SKIME_TRANSITION_MIDPOINT "+p.transition)
             }
-        }){Image(it.asImageBitmap(),item.name,Modifier.fillMaxWidth().graphicsLayer{scaleX=zoom;scaleY=zoom;rotationZ=rotation;translationX=x;translationY=y}.pointerInput(Unit){detectTransformGestures{_,pan,z,_ ->zoom=(zoom*z).coerceIn(1f,4f);if(zoom>1){x+=pan.x;y+=pan.y}}},contentScale=ContentScale.Fit)}} ?: Text("Image loading or unavailable")
+        }){Image(it.asImageBitmap(),item.name,Modifier.fillMaxSize().graphicsLayer{scaleX=zoom;scaleY=zoom;rotationZ=rotation;translationX=x;translationY=y}.pointerInput(Unit){detectTransformGestures{_,pan,z,_ ->zoom=(zoom*z).coerceIn(1f,4f);if(zoom>1){x+=pan.x;y+=pan.y}}},contentScale=ContentScale.Fit)}} ?: Text("Image loading or unavailable")
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(if(p.automatic)"Display: "+p.duration.toInt()+" s" else "Manual playback",Modifier.weight(1f));TextButton(onClick={settings=true}){Text("Preferences")}}
     PlaybackTransport(library,toggle=p.automatic,ready=bitmap!=null)
@@ -385,7 +385,7 @@ internal sealed interface StudioSnapshot{
     fun seek(value:Float){if(ready){position=value.coerceIn(0f,length);runCatching{player?.seekTo(position.toInt())}}}
     fun format(ms:Float):String{val sec=(ms/1000).toInt().coerceAtLeast(0);return String.format(java.util.Locale.ROOT,"%02d:%02d",sec/60,sec%60)}
     val transport:@Composable ()->Unit={
-        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 artwork?.let{Image(it.asImageBitmap(),null,Modifier.size(40.dp).clip(RoundedCornerShape(7.dp)),contentScale=ContentScale.Crop);Spacer(Modifier.width(8.dp))}
                 Column(Modifier.weight(1f)){Text(mediaTitle.ifBlank{item.name},style=MaterialTheme.typography.titleMedium,maxLines=2);if(artist.isNotEmpty())Text(artist,style=MaterialTheme.typography.bodySmall,maxLines=1)}
@@ -394,13 +394,20 @@ internal sealed interface StudioSnapshot{
             Slider(value=position.coerceIn(0f,length.coerceAtLeast(1f)),onValueChange={seek(it)},valueRange=0f..length.coerceAtLeast(1f),enabled=ready)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(format(position));Text(format(length))}
             PlaybackTransport(library,ready=ready)
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick={seek(position-10000)}){Text("−10s")};TextButton(onClick={muted=!muted}){Text(if(muted)"Unmute" else "Mute")};Slider(value=volume,onValueChange={volume=it},modifier=Modifier.weight(1f));TextButton(onClick={seek(position+10000)}){Text("+10s")}}
-            if(audio){TextButton(onClick={equalizerOnly=true;settings=true},enabled=!ready||eqAvailable){Text(if(ready&&!eqAvailable)"Equaliser unavailable on this device" else "Equaliser",color=Color.White)}}
-            if(audio)Box{
-                TextButton(onClick={timerMenu=true}){Text(if(library.sleepMinutes>0)"Timer · "+library.sleepMinutes+" min" else "Sleep timer")}
-                DropdownMenu(expanded=timerMenu,onDismissRequest={timerMenu=false}){
-                    listOf(0,15,30,60,90,120,180).forEach{minutes->
-                        DropdownMenuItem(text={Text(if(minutes==0)"Off" else "$minutes min")},onClick={library.setSleepTimer(minutes);timerMenu=false})
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly){
+                TextButton(onClick={seek(position-10000)}){Text("−10s")}
+                TextButton(onClick={muted=!muted}){Text(if(muted)"Unmute" else "Mute")}
+                TextButton(onClick={seek(position+10000)}){Text("+10s")}
+            }
+            Slider(value=volume,onValueChange={volume=it},modifier=Modifier.fillMaxWidth().semantics{contentDescription="Volume"})
+            if(audio)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                TextButton(onClick={equalizerOnly=true;settings=true},enabled=!ready||eqAvailable){Text(if(ready&&!eqAvailable)"EQ unavailable" else "Equaliser",color=Color.White)}
+                Box{
+                    TextButton(onClick={timerMenu=true}){Text(if(library.sleepMinutes>0)"Timer · "+library.sleepMinutes+" min" else "Sleep timer")}
+                    DropdownMenu(expanded=timerMenu,onDismissRequest={timerMenu=false}){
+                        listOf(0,15,30,60,90,120,180).forEach{minutes->
+                            DropdownMenuItem(text={Text(if(minutes==0)"Off" else "$minutes min")},onClick={library.setSleepTimer(minutes);timerMenu=false})
+                        }
                     }
                 }
             }
@@ -408,17 +415,17 @@ internal sealed interface StudioSnapshot{
         }
     }
     if(audio){
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.Black)){
-            AudioVisualCanvas(file,p,position,library.playing&&foreground,reduced,Modifier.matchParentSize()){if(fixture!=null)library.auditAudioSignal=true}
-            Column(Modifier.fillMaxWidth()){
-                Spacer(Modifier.height(if(fullScreen)300.dp else 240.dp))
-                if(controls||!fullScreen||!p.autoHide){
-                    Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black.copy(alpha=.72f),Color.Black)))){
-                        CompositionLocalProvider(LocalContentColor provides Color.White){transport()}
-                    }
-                }else Spacer(Modifier.height(220.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.Black)){
+            // A dedicated bounded viewport avoids mixing native texture alpha with the transport.
+            Box(Modifier.fillMaxWidth().height(if(fullScreen)340.dp else 216.dp)){
+                AudioVisualCanvas(file,p,position,library.playing&&foreground,reduced,Modifier.fillMaxSize()){if(fixture!=null)library.auditAudioSignal=true}
+                if(!controls&&fullScreen)TextButton(onClick={controls=true},modifier=Modifier.align(Alignment.TopEnd)){Text("Show controls",color=Color.White)}
             }
-            if(!controls&&fullScreen)TextButton(onClick={controls=true},modifier=Modifier.align(Alignment.TopEnd)){Text("Show controls",color=Color.White)}
+            if(controls||!fullScreen||!p.autoHide){
+                Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF101924),Color.Black)))){
+                    CompositionLocalProvider(LocalContentColor provides Color.White){transport()}
+                }
+            }
         }
         LaunchedEffect(controls,fullScreen,p.autoHide,library.playing,settings){if(controls&&fullScreen&&p.autoHide&&library.playing&&!settings){delay(5000);controls=false}}
     }else{

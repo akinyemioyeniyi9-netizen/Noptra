@@ -454,6 +454,20 @@ jobs:
                   tail -80 "$out/$name-fixture.log" || true
                   return 1
                 fi
+                if [[ "$route" == audio-[0-9]* ]]; then
+                  local scene="${route##*-}" composite=0 composite_deadline=$((SECONDS+45))
+                  while (( SECONDS < composite_deadline )); do
+                    require_device || return 1
+                    if adb_call logcat -d --pid="$pid" -s SkimeAudit:I | grep -E "SKIME_GPU_COMPOSITED scene=$scene " > "$out/$name-composited.log"; then composite=1;break;fi
+                    sleep 1
+                  done
+                  if [[ "$composite" != 1 ]]; then
+                    echo "::error::Actual GPU texture was not verified in the composed window for $route"
+                    adb_call logcat -d --pid="$pid" -s SkimeAudit:V > "$out/$name-fixture.log" || true
+                    return 1
+                  fi
+                  cat "$out/$name-composited.log"
+                fi
                 sleep 2;; esac
               require_device || return 1
               recover_home_anr
@@ -471,7 +485,8 @@ jobs:
                   if adb_call logcat -d --pid="$pid" -s SkimeAudit:I | grep -E "SKIME_GPU_FRAME scene=$scene$" >/dev/null; then
                     echo "$name GPU first frame verified" | tee -a "$out/gpu-evidence.txt"
                   else
-                    echo "$name GPU first frame not observed; fallback evidence only" | tee -a "$out/gpu-evidence.txt"
+                    echo "::error::$name GPU first frame not observed" | tee -a "$out/gpu-evidence.txt"
+                    return 1
                   fi
                 fi
                 test -s "$out/$name.png" && return 0

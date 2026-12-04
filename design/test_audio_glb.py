@@ -13,5 +13,9 @@ with tempfile.TemporaryDirectory() as d:
         assert j["accessors"][0]["count"]==j["accessors"][1]["count"] and j["accessors"][0]["count"]>0
         assert j["accessors"][0]["min"][2]<j["accessors"][0]["max"][2]
         assert j["materials"][0]["pbrMetallicRoughness"]
+        assert len(j["materials"])==2 and len(j["meshes"][0]["primitives"])==2
+        assert j["accessors"][2]["count"]==j["accessors"][3]["count"] and j["accessors"][2]["count"]>0
+        assert j["accessors"][2]["min"][2]<j["accessors"][2]["max"][2]
+        assert max(j["materials"][1]["emissiveFactor"])>max(j["materials"][0]["emissiveFactor"])
     assert len(hashes)==12
 print("12 distinct bounded original PBR audio meshes passed structural checks")

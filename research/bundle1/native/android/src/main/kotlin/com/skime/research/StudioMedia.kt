@@ -354,15 +354,28 @@ internal class StudioLibrary(context:Context) {
     val selected=library.selected
     if(selected!=null){
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            if(library.pendingNext!=null||library.confirmedNext!=null)NextPresentationChoice(library)
+            val target=library.presentationTarget
+            if(library.pendingNext==null&&target!=null){
+                val action:@Composable (Modifier)->Unit={modifier->
+                    Button(onClick={library.beginPresentation();presenting=library.presentationActive},enabled=!library.automaticPreparing,modifier=modifier.heightIn(min=48.dp)){Text(if(library.isPreviewed(target))"Full screen" else "Preview next item")}
+                }
+                val next:@Composable (Modifier)->Unit={modifier->
+                    OutlinedButton(onClick={library.confirmNext()},enabled=library.isPreviewed(selected),modifier=modifier.heightIn(min=48.dp)){Text("Present next")}
+                }
+                if(library.confirmedNext==null){
+                    if(androidx.compose.ui.platform.LocalDensity.current.fontScale>=1.3f){
+                        next(Modifier.fillMaxWidth());action(Modifier.fillMaxWidth())
+                    }else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        next(Modifier.weight(1f));action(Modifier.weight(1f))
+                    }
+                    Text("Presentation target: "+target.name,style=MaterialTheme.typography.bodySmall)
+                }else action(Modifier.fillMaxWidth())
+            }
             if(selected.kind==MediaKind.AUDIO){
                 if(!presenting)SelectedPreview(selected,library,foreground,reduced=reduced)
             }else PrismPanel("PREVIEW",selected.name){
                 if(!presenting)SelectedPreview(selected,library,foreground,reduced=reduced)
-            }
-            NextPresentationChoice(library)
-            if(library.pendingNext==null)library.presentationTarget?.let{target->
-                if(library.confirmedNext?.id!=target.id)Text("Presentation target: "+target.name,style=MaterialTheme.typography.bodySmall)
-                Button(onClick={library.beginPresentation();presenting=library.presentationActive},enabled=!library.automaticPreparing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(library.isPreviewed(target))"Full-screen presentation" else "Preview next item")}
             }
         }
     }else{

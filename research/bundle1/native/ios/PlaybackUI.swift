@@ -437,15 +437,24 @@ struct NativeMediaPresentation:View{
                 Button{seek(position+10)}label:{Image(systemName:"goforward.10").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Forward ten seconds")
             }
             if isAudio{
-                Button{equalizerOnly=true;preferences=true}label:{Label(audioSetup && eqAudio == nil ? "Equaliser unavailable for this file":"Equaliser",systemImage:"slider.vertical.3").frame(minHeight:44)}.buttonStyle(.plain).foregroundStyle(.white).disabled(audioSetup && eqAudio == nil)
-                Menu{
-                    ForEach([0,15,30,60,90,120,180],id:\.self){minutes in
-                        Button(minutes==0 ? "Off":"\(minutes) min"){library.setSleepTimer(minutes)}
-                    }
-                }label:{Label(library.sleepMinutes>0 ? "Timer · \(library.sleepMinutes) min":"Sleep timer",systemImage:"moon.zzz").frame(minHeight:44)}
+                ViewThatFits(in:.horizontal){
+                    HStack(spacing:12){equalizerAction;sleepAction}
+                    VStack(spacing:4){equalizerAction;sleepAction}
+                }
             }
             if playbackFailed{Text("This file cannot be played by the device decoder.").font(.caption)}
         }.padding(14)
+    }
+    private var equalizerAction:some View{
+        Button{equalizerOnly=true;preferences=true}label:{Label(audioSetup && eqAudio == nil ? "EQ unavailable":"Equaliser",systemImage:"slider.vertical.3").frame(minHeight:44)}
+            .buttonStyle(.plain).foregroundStyle(.white).disabled(audioSetup && eqAudio == nil)
+    }
+    private var sleepAction:some View{
+        Menu{
+            ForEach([0,15,30,60,90,120,180],id:\.self){minutes in
+                Button(minutes==0 ? "Off":"\(minutes) min"){library.setSleepTimer(minutes)}
+            }
+        }label:{Label(library.sleepMinutes>0 ? "Timer · \(library.sleepMinutes) min":"Sleep timer",systemImage:"moon.zzz").frame(minHeight:44)}
     }
     private var showControlsButton:some View{
         VStack{
@@ -460,17 +469,14 @@ struct NativeMediaPresentation:View{
     }
     private var audioSurface:some View{
         VStack(spacing:0){
-            Color.clear.frame(height:fullScreen ? 300:240).accessibilityHidden(true)
+            AudioVisualCanvas(prefs:prefs,levels:levels,playing:library.playing && position>0.25 && levels.amplitude>0.005,reduced:reduced)
+                .frame(height:fullScreen ? 340:216).accessibilityHidden(true)
             if controls || !fullScreen || !prefs.autoHide{
                 transport
                     .background(LinearGradient(colors:[Color.black.opacity(0.72),Color.black.opacity(0.94),Color.black],startPoint:.top,endPoint:.bottom))
                     .foregroundStyle(.white)
                     .tint(.cyan)
-            }else{Color.clear.frame(height:220).accessibilityHidden(true)}
-        }
-        .background{
-            AudioVisualCanvas(prefs:prefs,levels:levels,playing:library.playing && position>0.25 && levels.amplitude>0.005,reduced:reduced)
-                .accessibilityHidden(true)
+            }
         }
         .overlay(alignment:.topTrailing){
             if !controls && fullScreen{showControlsButton}
@@ -545,7 +551,7 @@ struct NativeMediaPresentation:View{
                 PreviewRoute.auditDiagnostic("Non-silent decoded audio samples verified")
             }
             #endif
-            do{try await Task.sleep(for:.milliseconds(500))}catch{return}
+            do{try await Task.sleep(for:.milliseconds(250))}catch{return}
         }
     }
     @MainActor private func updatePlayback() async{

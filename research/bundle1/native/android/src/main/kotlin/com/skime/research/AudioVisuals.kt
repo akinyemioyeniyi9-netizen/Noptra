@@ -112,10 +112,10 @@ private fun sample(file:File,positionMs:Float):AudioLevels {
             val levels=withContext(Dispatchers.IO){sample(file,currentPosition)}
             motion.ingest(levels.bass,levels.mid,levels.high,levels.amplitude)
             if(levels.amplitude>.005f)onSignal()
-            delay(500)
+            delay(250)
         }
     }
-    LaunchedEffect(file,playing,reduced){if(playing&&!reduced)while(true){delay(67);motion.tick(.067f);elapsed+=.067f}}
+    LaunchedEffect(file,playing,reduced){if(playing&&!reduced)while(true){delay(50);motion.tick(.05f);elapsed+=.05f}}
     val scene=(p.visual.coerceIn(0,11)+if(p.rotateVisuals)(elapsed/30).toInt() else 0)%12
     val intensity=if(p.visualIntensity.isFinite())p.visualIntensity.coerceIn(0f,1f)else 0f
     val power=LocalContext.current.getSystemService(android.content.Context.POWER_SERVICE) as PowerManager
@@ -123,7 +123,7 @@ private fun sample(file:File,positionMs:Float):AudioLevels {
     Canvas(Modifier.fillMaxSize()){
         val hues=listOf(190f,150f,270f,210f,42f,180f,165f,25f,295f,225f,45f,245f)
         val hue=when(p.palette){1->190f;2->28f;3->275f;else->hues[scene]}
-        val c=Offset(size.width*.5f,size.height*.35f);val r=min(size.width,size.height)*.36f
+        val c=Offset(size.width*.5f,size.height*.5f);val r=min(size.width,size.height)*.43f
         drawRect(Brush.radialGradient(listOf(Color.hsv(hue,.7f,.20f),Color.Black),center=c,radius=max(size.width,size.height)*.7f))
         val t=elapsed;val k=intensity
         if(scene in listOf(2,4,9)){
@@ -153,7 +153,7 @@ private fun sample(file:File,positionMs:Float):AudioLevels {
         }
     }
     if(playing&&!reduced&&!power.isPowerSaveMode&&(android.os.Build.VERSION.SDK_INT<29||power.currentThermalStatus<PowerManager.THERMAL_STATUS_SEVERE)){
-        AudioGpuScene(scene,motion.angle+scene*.15f,motion.energy*intensity,motion.lift*intensity,motion.spark*intensity,Modifier.align(Alignment.TopCenter).fillMaxWidth().height(300.dp))
+        AudioGpuScene(scene,motion.angle+scene*.15f,motion.energy*intensity,motion.lift*intensity,motion.spark*intensity,Modifier.fillMaxSize())
     }
     }
 }

@@ -44,7 +44,7 @@ struct AudioVisualCanvas:View{
     private var intensity:Double{ReactiveAudioMotion.bounded(prefs.visualIntensity)}
     private var canvas:some View{
         Canvas{ctx,size in
-            let w=size.width,h=size.height,c=CGPoint(x:w*0.5,y:h*0.37),r=min(w,h)*0.35
+            let w=size.width,h=size.height,c=CGPoint(x:w*0.5,y:h*0.5),r=min(w,h)*0.43
             let k=ReactiveAudioMotion.bounded(prefs.visualIntensity),scene=visual%12,t=elapsed
             let hues:[Double]=[0.55,0.42,0.74,0.59,0.12,0.52,0.48,0.07,0.82,0.62,0.15,0.68]
             let hue=prefs.palette==0 ? hues[scene]:prefs.palette==1 ? 0.53:prefs.palette==2 ? 0.08:0.76
@@ -92,8 +92,8 @@ struct AudioVisualCanvas:View{
             motion=ReactiveAudioMotion();motion.ingest(bass:levels.bass,mid:levels.mid,high:levels.high,amplitude:levels.amplitude)
             guard playing,!reduced,!ProcessInfo.processInfo.isLowPowerModeEnabled else{return}
             while !Task.isCancelled{
-                do{try await Task.sleep(for:.milliseconds(67))}catch{return}
-                elapsed+=0.067;motion.tick(0.067)
+                do{try await Task.sleep(for:.milliseconds(50))}catch{return}
+                elapsed+=0.05;motion.tick(0.05)
                 if prefs.rotateVisuals{visual=(min(11,max(0,prefs.visual))+Int(elapsed/30))%12}
             }
         }

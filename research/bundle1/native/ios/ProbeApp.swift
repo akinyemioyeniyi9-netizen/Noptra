@@ -190,12 +190,10 @@ struct RootView: View {
             Menu{
                 ForEach(0..<3){n in Button{chooseTab(n)}label:{Label(tabNames[n],systemImage:tab==n ? "checkmark.circle.fill":tabIcons[n])}}
             }label:{
-                HStack(spacing:12){
-                    Image(systemName:tabIcons[tab]).accessibilityHidden(true)
-                    Text(tabNames[tab]).font(.body.weight(.semibold)).fixedSize(horizontal:false,vertical:true)
-                    Spacer(minLength:8)
-                    Image(systemName:"chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
-                }.frame(maxWidth:.infinity,minHeight:52).padding(.horizontal,16)
+                // Keep the destination name unbroken at the maximum Dynamic Type size.
+                Text(tabNames[tab]).font(.body.weight(.semibold))
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .frame(maxWidth:.infinity,minHeight:56).padding(.horizontal,8)
                 .foregroundStyle(scheme == .dark ? glacial:Color(red:0,green:100.0/255,blue:138.0/255))
             }.accessibilityLabel("Navigation, current tab \(tabNames[tab])")
             .accessibilityHint("Choose Projector, Library or Settings")

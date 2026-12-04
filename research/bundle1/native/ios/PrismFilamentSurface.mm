@@ -161,11 +161,11 @@ using utils::EntityManager;
     double p=_elapsed/2600.0;
     double yaw=(1-p)*.8+_tiltY*.0174532925,pitch=(1-p)*.25+_tiltX*.0174532925;
     if (self.audioSceneName) {
-        double d=4.5-0.45*_audioEnergy;
+        double d=4.35-0.52*_audioEnergy;
         _camera->lookAt({std::sin(_audioAngle)*d,std::sin(_audioAngle*0.5)*0.65+0.40*_audioLift,std::cos(_audioAngle)*d},{0,0,0},{0,1,0});
         auto &lights=_engine->getLightManager();
-        lights.setIntensity(lights.getInstance(_key),float(100000.0+18000.0*_audioSpark));
-        lights.setIntensity(lights.getInstance(_fill),float(28000.0+6000.0*_audioLift));
+        lights.setIntensity(lights.getInstance(_key),float(108000.0+26000.0*_audioSpark));
+        lights.setIntensity(lights.getInstance(_fill),float(32000.0+10000.0*_audioLift));
     } else {
         _camera->lookAt({std::sin(yaw)*4.2,std::sin(pitch)*4.2,4.2},{0,0,0},{0,1,0});
     }
