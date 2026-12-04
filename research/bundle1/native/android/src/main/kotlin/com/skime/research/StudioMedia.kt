@@ -49,7 +49,7 @@ import java.util.UUID
 import kotlin.math.atan
 import kotlin.math.sqrt
 
-internal enum class MediaKind { PHOTO, VIDEO, YOUTUBE, DOCUMENT }
+internal enum class MediaKind { PHOTO, VIDEO, YOUTUBE, DOCUMENT, AUDIO }
 internal data class StudioItem(val id:String,val name:String,val kind:MediaKind,val location:String)
 
 internal class StudioLibrary(context:Context) {
@@ -57,7 +57,47 @@ internal class StudioLibrary(context:Context) {
     private val folder=File(app.filesDir,"skime_media").apply{mkdirs()}
     private val prefs=app.getSharedPreferences("skime_media_index",Context.MODE_PRIVATE)
     var items by mutableStateOf(load()); private set
-    var selected by mutableStateOf(items.firstOrNull())
+    var selected by mutableStateOf(items.firstOrNull{it.id==prefs.getString("selection",null)} ?: items.firstOrNull());private set
+    var playing by mutableStateOf(false)
+    var restart by mutableIntStateOf(0)
+    private var defaults by mutableStateOf(readPreferences("playback_defaults"))
+    private var overrides by mutableStateOf(readPreferences("playback_overrides"))
+    init{if(!prefs.getBoolean("ordered_v1",false)){persist(items.reversed());prefs.edit().putBoolean("ordered_v1",true).apply()}}
+    private fun readPreferences(key:String):Map<String,PlaybackPreferences> = runCatching{
+        val json=JSONObject(prefs.getString(key,"{}") ?: "{}")
+        json.keys().asSequence().associateWith{k->
+            val o=json.getJSONObject(k)
+            PlaybackPreferences(o.optBoolean("automatic"),PlaybackPolicy.duration(o.optDouble("duration",10.0)),o.optString("repeat","Off"),o.optBoolean("shuffle"),o.optString("transition","Crossfade"),o.optDouble("speed",1.0).toFloat().coerceIn(.5f,2f),o.optInt("visual").coerceIn(0,11),o.optBoolean("rotate"),o.optDouble("intensity",.6).toFloat().coerceIn(0f,1f),o.optInt("palette").coerceIn(0,3),o.optBoolean("hide",true))
+        }
+    }.getOrDefault(emptyMap())
+    private fun writePreferences(key:String,values:Map<String,PlaybackPreferences>){
+        val json=JSONObject()
+        values.forEach{(k,p)->json.put(k,JSONObject().put("automatic",p.automatic).put("duration",p.duration).put("repeat",p.repeatMode).put("shuffle",p.shuffle).put("transition",p.transition).put("speed",p.speed.toDouble()).put("visual",p.visual).put("rotate",p.rotateVisuals).put("intensity",p.visualIntensity.toDouble()).put("palette",p.palette).put("hide",p.autoHide))}
+        prefs.edit().putString(key,json.toString()).apply()
+    }
+    fun global(kind:MediaKind)=defaults[kind.name] ?: PlaybackPreferences()
+    fun preferences(item:StudioItem)=overrides[item.id] ?: global(item.kind)
+    fun save(value:PlaybackPreferences,kind:MediaKind,item:StudioItem?=null){
+        if(item==null){defaults=defaults+(kind.name to value);writePreferences("playback_defaults",defaults)}
+        else{overrides=overrides+(item.id to value);writePreferences("playback_overrides",overrides)}
+    }
+    fun reset(item:StudioItem){overrides=overrides-item.id;writePreferences("playback_overrides",overrides)}
+    private fun setSelected(item:StudioItem?){selected=item;prefs.edit().putString("selection",item?.id).apply();restart++}
+    fun select(item:StudioItem){playing=false;setSelected(item)}
+    fun move(item:StudioItem,offset:Int){
+        val i=items.indexOf(item);if(i<0||i+offset !in items.indices)return
+        val next=items.toMutableList();java.util.Collections.swap(next,i,i+offset)
+        runCatching{persist(next)}.onFailure{message=it.message.orEmpty()}
+    }
+    fun advance(direction:Int,automatic:Boolean=false){
+        val item=selected ?: return
+        val p=preferences(item)
+        if(automatic&&!p.automatic){playing=false;return}
+        val i=items.indexOf(item)
+        val next=if(p.shuffle&&direction>0&&!(automatic&&p.repeatMode=="One")&&items.size>1)items.indices.filter{it!=i}.random() else PlaybackPolicy.nextIndex(items.size,i,direction,p.repeatMode,automatic)
+        if(next==null){playing=false;return}
+        setSelected(items[next]);if(automatic&&selected?.kind==MediaKind.YOUTUBE)playing=false
+    }
     var message by mutableStateOf("")
     private fun load():List<StudioItem> = runCatching {
         val a=JSONArray(prefs.getString("items","[]") ?: "[]")
@@ -95,13 +135,14 @@ internal class StudioLibrary(context:Context) {
             val kind=when {
                 DocumentPolicy.supports(suppliedExt)->MediaKind.DOCUMENT
                 mime.startsWith("image/")->MediaKind.PHOTO
+                mime.startsWith("audio/")||suppliedExt in PlaybackPolicy.audioExtensions->MediaKind.AUDIO
                 mime.startsWith("video/")->MediaKind.VIDEO
                 DocumentPolicy.supports(inferredExt)->MediaKind.DOCUMENT
                 else->error("Choose a supported media or document file")
             }
             val id=UUID.randomUUID().toString()
             val ext=if(kind==MediaKind.DOCUMENT){if(DocumentPolicy.supports(suppliedExt))suppliedExt else inferredExt}
-                else inferredExt.takeIf{Regex("[A-Za-z0-9]{1,12}").matches(it)} ?: if(kind==MediaKind.PHOTO)"jpg" else "mp4"
+                else if(kind==MediaKind.AUDIO&&suppliedExt in PlaybackPolicy.audioExtensions)suppliedExt else inferredExt.takeIf{Regex("[A-Za-z0-9]{1,12}").matches(it)} ?: if(kind==MediaKind.PHOTO)"jpg" else if(kind==MediaKind.AUDIO)"m4a" else "mp4"
             val dest=File(folder,id+"."+ext)
             try {
                 val input=resolver.openInputStream(uri) ?: error("Media unavailable")
@@ -110,66 +151,36 @@ internal class StudioLibrary(context:Context) {
                     while(true){val n=src.read(bytes);if(n<0)break;total+=n;require(total<=250_000_000){"Choose a file smaller than 250 MB"};out.write(bytes,0,n)}
                     require(total>0){"Empty media file"}
                 }}
-                StudioItem(id,if(kind==MediaKind.DOCUMENT)displayName.take(120).ifBlank{DocumentPolicy.label(ext)} else if(kind==MediaKind.PHOTO)"Photo" else "Video",kind,dest.name)
+                StudioItem(id,displayName.take(120).ifBlank{kind.name.lowercase().replaceFirstChar{it.uppercase()}},kind,dest.name)
             }catch(e:Exception){dest.delete();throw e}
         }
-        try { persist(listOf(item)+items);selected=item;message="" }catch(e:Exception){file(item)?.delete();throw e}
+        try { persist(items+item);if(selected==null)setSelected(item);message="" }catch(e:Exception){file(item)?.delete();throw e}
     }
     fun addLink(input:String) {
         val url=VideoLinks.canonical(input) ?: error("Enter a valid YouTube video link")
         val item=StudioItem(UUID.randomUUID().toString(),"YouTube video",MediaKind.YOUTUBE,url)
-        persist(listOf(item)+items);selected=item;message=""
+        persist(items+item);if(selected==null)setSelected(item);message=""
     }
     fun remove(item:StudioItem){
-        try{persist(items.filter{it.id!=item.id});if(selected?.id==item.id)selected=items.firstOrNull();file(item)?.delete()}catch(e:Exception){message=e.message.orEmpty()}
+        try{persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;setSelected(items.firstOrNull())};reset(item);file(item)?.delete()}catch(e:Exception){message=e.message.orEmpty()}
     }
 }
 
-@Composable private fun PhotoPreview(file:File,name:String,fullScreen:Boolean=false){
-    val bitmap by produceState<Bitmap?>(null,file) {
-        value=withContext(Dispatchers.IO){
-            runCatching{
-                val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
-                BitmapFactory.decodeFile(file.path,bounds)
-                var sample=1
-                while(maxOf(bounds.outWidth,bounds.outHeight)/sample>1600)sample*=2
-                BitmapFactory.decodeFile(file.path,BitmapFactory.Options().apply{inSampleSize=sample})
-            }.getOrNull()
-        }
-    }
-    if(bitmap!=null)Image(bitmap!!.asImageBitmap(),contentDescription=name,modifier=Modifier.fillMaxWidth().heightIn(max=if(fullScreen) 1200.dp else 300.dp),contentScale=ContentScale.Fit)
-    else Text("Photo preview loading or unavailable")
-}
-@Composable private fun VideoPreview(file:File,foreground:Boolean,fullScreen:Boolean=false){
-    var video by remember(file){mutableStateOf<VideoView?>(null)}
-    var error by remember(file){mutableStateOf(false)}
-    AndroidView(factory={context->
-        VideoView(context).apply{
-            val controls=MediaController(context);controls.setAnchorView(this);setMediaController(controls)
-            setOnErrorListener{_,_,_->error=true;true}
-            setVideoURI(Uri.fromFile(file));video=this
-        }
-    },modifier=Modifier.fillMaxWidth().height(if(fullScreen) 420.dp else 220.dp),onReset=null,onRelease={it.stopPlayback()})
-    LaunchedEffect(foreground){if(!foreground)video?.pause()}
-    DisposableEffect(file){onDispose{video?.stopPlayback();video=null}}
-    if(error)Text("Video format unavailable")
-    else Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Button(onClick={video?.start()},enabled=foreground){Text("Play")}
-        OutlinedButton(onClick={video?.pause()}){Text("Pause")}
-    }
-}
-@Composable private fun SelectedPreview(item:StudioItem,library:StudioLibrary,foreground:Boolean,fullScreen:Boolean=false){
+@Composable private fun SelectedPreview(item:StudioItem,library:StudioLibrary,foreground:Boolean,fullScreen:Boolean=false,reduced:Boolean=false){
     val context=LocalContext.current
-    when(item.kind){
-        MediaKind.PHOTO -> library.file(item)?.let{PhotoPreview(it,item.name,fullScreen)} ?: Text("Photo unavailable")
-        MediaKind.VIDEO -> library.file(item)?.let{key(item.id){VideoPreview(it,foreground,fullScreen)}} ?: Text("Video unavailable")
-        MediaKind.DOCUMENT -> library.file(item)?.let{key(item.id){DocumentPresentation(it,foreground)}} ?: Text("Document unavailable")
-        MediaKind.YOUTUBE -> {
-            Text("Plays through YouTube. No video is downloaded.")
-            Button(onClick={
-                val url=VideoLinks.canonical(item.location)
-                if(url!=null)runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}.onFailure{library.message="No supported player available"}
-            }){Text("Open in YouTube")}
+    key(item.id,library.restart){
+        when(item.kind){
+            MediaKind.PHOTO -> library.file(item)?.let{ImagePresentation(it,item,library,foreground,fullScreen,reduced)} ?: Text("Photo unavailable")
+            MediaKind.VIDEO,MediaKind.AUDIO -> library.file(item)?.let{NativeMediaPresentation(it,item,library,foreground,fullScreen,reduced)} ?: Text("Media unavailable")
+            MediaKind.DOCUMENT -> library.file(item)?.let{DocumentPresentation(it,foreground,library,item)} ?: Text("Document unavailable")
+            MediaKind.YOUTUBE -> {
+                Text("External player · advance manually when finished.")
+                Button(onClick={
+                    val url=VideoLinks.canonical(item.location)
+                    if(url!=null)runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}.onFailure{library.message="No supported player available"}
+                }){Text("Open in YouTube")}
+                PlaybackTransport(library,toggle=false)
+            }
         }
     }
 }
@@ -187,17 +198,19 @@ internal class StudioLibrary(context:Context) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun ProjectorScreen(library:StudioLibrary,reduced:Boolean,foreground:Boolean){
     val scope=rememberCoroutineScope()
+    DisposableEffect(Unit){onDispose{library.playing=false}}
+    LaunchedEffect(foreground){if(!foreground)library.playing=false}
     var busy by remember{mutableStateOf(false)}
     var link by remember{mutableStateOf("")}
     var source by remember{mutableStateOf("")}
     var presenting by remember{mutableStateOf(false)}
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        if(uri!=null){busy=true;scope.launch{try{library.addFile(uri)}catch(e:Exception){library.message=e.message ?: "Import failed"}finally{busy=false}}}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
+        if(uris.isNotEmpty()){busy=true;scope.launch{try{uris.forEach{uri->try{library.addFile(uri)}catch(e:Exception){library.message=e.message ?: "Import failed"}}}finally{busy=false}}}
     }
     val selected=library.selected
     if(selected!=null){
         PrismPanel("PREVIEW",selected.name){
-            if(!presenting)SelectedPreview(selected,library,foreground)
+            if(!presenting)SelectedPreview(selected,library,foreground,reduced=reduced)
             if(selected.kind!=MediaKind.YOUTUBE)Button(onClick={presenting=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Full-screen presentation")}
         }
     }else{
@@ -212,7 +225,7 @@ internal class StudioLibrary(context:Context) {
     Text("Sources",style=MaterialTheme.typography.titleLarge)
     Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp,modifier=Modifier.fillMaxWidth().border(1.dp,MaterialTheme.colorScheme.outlineVariant,RoundedCornerShape(20.dp))){
         Column(Modifier.padding(12.dp)){
-            SourceRow("Media","Photos and videos","◈",MaterialTheme.colorScheme.primary,reduced){if(!busy)source="Media"}
+            SourceRow("Media","Photos, videos and audio","◈",MaterialTheme.colorScheme.primary,reduced){if(!busy)source="Media"}
             HorizontalDivider()
             SourceRow("Documents","PDF, PowerPoint, Word, Excel & more","▤",MaterialTheme.colorScheme.tertiary,reduced){if(!busy)source="Documents"}
             HorizontalDivider()
@@ -221,9 +234,9 @@ internal class StudioLibrary(context:Context) {
     }
     if(busy)CircularProgressIndicator()
     if(library.message.isNotEmpty())Text(library.message)
-    Text("Recent content",style=MaterialTheme.typography.titleLarge)
+    Text("Up next",style=MaterialTheme.typography.titleLarge)
     if(library.items.isEmpty())Text("Imported content will appear here.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-    library.items.take(3).forEach{item->SourceRow(item.name,item.kind.name,"▤",MaterialTheme.colorScheme.primary,reduced){library.selected=item}}
+    QueueList(library)
     Text("Physical projection unavailable on this device",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     if(source.isNotEmpty()){
         ModalBottomSheet(onDismissRequest={source=""}){
@@ -233,6 +246,7 @@ internal class StudioLibrary(context:Context) {
                     "Media"->{
                         SourceRow("Photos","Device and cloud photo files","◈",MaterialTheme.colorScheme.primary,reduced){source="";picker.launch(arrayOf("image/*"))}
                         SourceRow("Videos","Device and cloud video files","▷",MaterialTheme.colorScheme.primary,reduced){source="";picker.launch(arrayOf("video/*"))}
+                        SourceRow("Audio","MP3, WAV, AAC, FLAC & more","♫",MaterialTheme.colorScheme.primary,reduced){source="";picker.launch(arrayOf("audio/*"))}
                     }
                     "Documents"->{
                         Text("Import PDF, Office, OpenDocument and text files. Preview fidelity depends on the format.")
@@ -251,21 +265,21 @@ internal class StudioLibrary(context:Context) {
         }
     }
     if(presenting&&selected!=null){
-        Dialog(onDismissRequest={presenting=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Dialog(onDismissRequest={presenting=false;library.playing=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
             Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
                 Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);TextButton(onClick={presenting=false}){Text("Done")}}
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){SelectedPreview(selected,library,foreground,true)}
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);TextButton(onClick={presenting=false;library.playing=false}){Text("Done")}}
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){SelectedPreview(selected,library,foreground,true,reduced)}
                 }
             }
         }
     }
 }
 @Composable internal fun StudioLibraryScreen(library:StudioLibrary,open:()->Unit){
-    if(library.items.isEmpty())PrismPanel("LIBRARY","Your library is empty"){Text("Import photos, videos, documents or YouTube links in Projector.")}
+    if(library.items.isEmpty())PrismPanel("LIBRARY","Your library is empty"){Text("Import photos, videos, audio, documents or YouTube links in Projector.")}
     library.items.forEach{item->
         PrismPanel(item.kind.name,item.name){
-            Button(onClick={library.selected=item;open()}){Text("Open preview")}
+            Button(onClick={library.select(item);open()}){Text("Open preview")}
             OutlinedButton(onClick={library.remove(item)}){Text("Remove")}
         }
     }
