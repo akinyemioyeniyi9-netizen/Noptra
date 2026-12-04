@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
     } else {
         Scaffold(topBar={
             Surface(color=MaterialTheme.colorScheme.surface) {
-                Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
                     if(checks||notes)TextButton(onClick={lab.stop("Left device checks");checks=false;notes=false}){Text("Back")}
                     Text(if(tab==0)"Skime" else if(tab==1)"Library" else if(checks)"Device checks" else if(notes)"Observations" else "Settings",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                 }
