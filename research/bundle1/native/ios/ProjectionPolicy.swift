@@ -4,7 +4,7 @@ struct ProjectorGeometry {
     static let widthCM = diagonalCM * 16 / sqrt(337)
     static let heightCM = diagonalCM * 9 / sqrt(337)
     static func horizontalFOV(_ distance: Double) -> Double {
-        2 * atan(widthCM / (2 * max(20, min(50, distance)))) * 180 / .pi
+        2 * atan(widthCM / (2 * max(5, min(50, distance)))) * 180 / .pi
     }
 }
 enum VideoLinks {

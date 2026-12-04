@@ -138,7 +138,7 @@ struct QueueList:View{
                             Image(systemName:item.kind == .photo ? "photo":item.kind == .audio ? "waveform":item.kind == .document ? "doc.text":"play.rectangle").font(.title3).foregroundStyle(.tint).accessibilityHidden(true)
                             VStack(alignment:.leading,spacing:4){
                                 Text(item.name).font(.subheadline.weight(.medium)).fixedSize(horizontal:false,vertical:true)
-                                Text(library.confirmedNext?.id == item.id ? "Present next":library.selected?.id == item.id ? "Previewing":item.kind.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)
+                                Text(library.confirmedNext?.id == item.id ? "Present next":library.selected?.id == item.id ? "Previewing":item.kind == .youtube ? "YouTube link":item.kind.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength:0)
                             Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)

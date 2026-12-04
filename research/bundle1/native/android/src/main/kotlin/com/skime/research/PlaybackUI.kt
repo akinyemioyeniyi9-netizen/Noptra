@@ -129,6 +129,7 @@ import java.io.File
         Text("Your saved queue order is unchanged.",style=MaterialTheme.typography.bodySmall)
     }
 }
+internal fun kindLabel(kind:MediaKind)=when(kind){MediaKind.PHOTO->"Photo";MediaKind.VIDEO->"Video";MediaKind.AUDIO->"Audio";MediaKind.DOCUMENT->"Document";MediaKind.YOUTUBE->"YouTube link"}
 @Composable internal fun QueueList(library:StudioLibrary,onOpen:(()->Unit)?=null){
     var removal by remember{mutableStateOf<StudioItem?>(null)}
     if(library.items.isNotEmpty())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -141,7 +142,7 @@ import java.io.File
                 Column(Modifier.padding(horizontal=12.dp,vertical=4.dp)){
                     TextButton(onClick={library.select(item);onOpen?.invoke()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription=item.name+", position "+(i+1)+" of "+library.items.size;selected=library.selected?.id==item.id}){
                         Text(String.format(java.util.Locale.ROOT,"%02d",i+1));Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)){Text(item.name);Text(if(library.confirmedNext?.id==item.id)"Present next" else if(library.selected?.id==item.id)"Previewing" else item.kind.name.lowercase(),style=MaterialTheme.typography.bodySmall)}
+                        Column(Modifier.weight(1f)){Text(item.name);Text(if(library.confirmedNext?.id==item.id)"Present next" else if(library.selected?.id==item.id)"Previewing" else kindLabel(item.kind),style=MaterialTheme.typography.bodySmall)}
                         Text("›")
                     }
                     HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
