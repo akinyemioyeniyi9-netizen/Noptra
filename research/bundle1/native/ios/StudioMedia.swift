@@ -39,6 +39,10 @@ struct StudioImport: Transferable {
 @MainActor final class StudioLibrary: ObservableObject {
     @Published private(set) var items: [StudioItem] = []
     @Published var selected: StudioItem? {didSet{UserDefaults.standard.set(selected?.id.uuidString,forKey:"skime.queue.selection")}}
+    @Published private(set) var pendingNext:StudioItem?
+    @Published private(set) var confirmedNext:StudioItem?
+    @Published private(set) var presentationCursor:StudioItem?
+    @Published private(set) var presentationActive=false
     @Published var playing=false
     @Published var restart=0
     @Published private(set) var defaults:[String:PlaybackPreferences]=[:]
@@ -57,6 +61,7 @@ struct StudioImport: Transferable {
             defaults=(try? JSONDecoder().decode([String:PlaybackPreferences].self,from:UserDefaults.standard.data(forKey:"skime.playback.defaults") ?? Data())) ?? [:]
             overrides=(try? JSONDecoder().decode([String:PlaybackPreferences].self,from:UserDefaults.standard.data(forKey:"skime.playback.overrides") ?? Data())) ?? [:]
             selected=items.first(where:{$0.id.uuidString==UserDefaults.standard.string(forKey:"skime.queue.selection")}) ?? items.first
+            presentationCursor=items.first
         } catch { message="Library could not be opened: \(error.localizedDescription)" }
     }
     func url(_ item:StudioItem) -> URL? {
@@ -96,13 +101,13 @@ struct StudioImport: Transferable {
         try FileManager.default.copyItem(at:source,to:dest)
         let title=hint == nil ? String(source.lastPathComponent.prefix(120)) : (kind == .photo ? "Photo \(items.count+1)" : "Video \(items.count+1)")
         let item=StudioItem(id:id,name:title,kind:kind,location:name)
-        do { try persist(queueWith(item));if selected == nil {selected=item};message="" }
+        do { try persist(queueWith(item));if selected == nil {selected=item};if presentationCursor == nil {presentationCursor=item};message="" }
         catch { try? FileManager.default.removeItem(at:dest);throw error }
     }
     func addLink(_ text:String) throws {
         guard let url=VideoLinks.youtubeURL(text) else { throw StudioError.invalidLink }
         let item=StudioItem(id:UUID(),name:"YouTube video",kind:.youtube,location:url.absoluteString)
-        try persist(queueWith(item));if selected == nil {selected=item};message=""
+        try persist(queueWith(item));if selected == nil {selected=item};if presentationCursor == nil {presentationCursor=item};message=""
     }
     func preferences(_ item:StudioItem)->PlaybackPreferences {overrides[item.id.uuidString] ?? defaults[item.kind.rawValue] ?? PlaybackPreferences()}
     func global(_ kind:MediaKind)->PlaybackPreferences {defaults[kind.rawValue] ?? PlaybackPreferences()}
@@ -115,7 +120,24 @@ struct StudioImport: Transferable {
         UserDefaults.standard.set(try? JSONEncoder().encode(defaults),forKey:"skime.playback.defaults")
         UserDefaults.standard.set(try? JSONEncoder().encode(overrides),forKey:"skime.playback.overrides")
     }
-    func select(_ item:StudioItem){playing=false;selected=item;restart+=1}
+    // Preview selection does not change the scheduled presentation or the saved queue.
+    func select(_ item:StudioItem){
+        guard items.contains(item),!presentationActive else{return}
+        playing=false;selected=item;restart+=1;pendingNext=item
+    }
+    func confirmNext(){
+        guard let item=pendingNext,items.contains(item) else{pendingNext=nil;return}
+        confirmedNext=item;pendingNext=nil
+    }
+    func previewOnly(){pendingNext=nil}
+    func cancelNext(){confirmedNext=nil}
+    func beginPresentation(){
+        guard let target=confirmedNext ?? presentationCursor ?? items.first,items.contains(target) else{return}
+        playing=false;pendingNext=nil;confirmedNext=nil
+        presentationCursor=target;selected=target;restart+=1;presentationActive=true
+    }
+    func endPresentation(){playing=false;presentationActive=false}
+
     func move(_ item:StudioItem,_ offset:Int){
         guard let i=items.firstIndex(of:item),items.indices.contains(i+offset) else{return}
         var next=items;next.swapAt(i,i+offset)
@@ -126,11 +148,14 @@ struct StudioImport: Transferable {
         let prefs=preferences(item)
         if automatic && !prefs.automatic {playing=false;return}
         let next:Int?
-        if prefs.shuffle && direction>0 && !(automatic && prefs.repeatMode=="One") && items.count>1 {
+        if presentationActive,direction>0,let override=confirmedNext,let index=items.firstIndex(of:override){
+            next=index;confirmedNext=nil
+        }else if prefs.shuffle && direction>0 && !(automatic && prefs.repeatMode=="One") && items.count>1 {
             next=items.indices.filter{$0 != i}.randomElement()
         }else{next=PlaybackPolicy.nextIndex(count:items.count,current:i,direction:direction,repeatMode:prefs.repeatMode,automatic:automatic)}
         guard let next=next else {playing=false;return}
-        selected=items[next];restart+=1
+        selected=items[next];restart+=1;pendingNext=nil
+        if presentationActive{presentationCursor=selected}
         if automatic && selected?.kind == .youtube {playing=false}
     }
     func remove(_ item:StudioItem) {
@@ -138,6 +163,9 @@ struct StudioImport: Transferable {
             guard let index=items.firstIndex(of:item) else{return}
             try persist(items.filter{$0.id != item.id})
             if selected?.id==item.id { playing=false;selected=items.isEmpty ? nil:items[min(index,items.count-1)];restart+=1 }
+            if pendingNext?.id==item.id{pendingNext=nil}
+            if confirmedNext?.id==item.id{confirmedNext=nil}
+            if presentationCursor?.id==item.id{presentationCursor=items.isEmpty ? nil:items[min(index,items.count-1)]}
             reset(item)
             if item.kind != .youtube,let file=url(item),FileManager.default.fileExists(atPath:file.path) {try FileManager.default.removeItem(at:file)}
         } catch { message=error.localizedDescription }
@@ -206,13 +234,15 @@ struct ProjectorScreen:View {
     @State private var tick=0
     var tint:Color{scheme == .dark ? glacial:Color(red:0,green:0.39,blue:0.54)}
     var body:some View {
+        ScrollViewReader{scroll in
         ScrollView {
             VStack(alignment:.leading,spacing:16) {
                 if let item=library.selected,let url=library.url(item) {
                     PrismPanel(title:"PREVIEW",subtitle:item.name){
                         if !presenting {StudioPreview(library:library,item:item,url:url).id("\(item.id)-\(library.restart)") }
-                        if item.kind != .youtube{Button {presenting=true} label:{Label("Full-screen presentation",systemImage:"arrow.up.left.and.arrow.down.right").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent)}
-                    }
+                        NextPresentationChoice(library:library)
+                        if (library.confirmedNext ?? library.presentationCursor ?? item).kind != .youtube{Button {library.beginPresentation();presenting=library.presentationActive} label:{Label("Full-screen presentation",systemImage:"arrow.up.left.and.arrow.down.right").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent)}
+                    }.id("preview")
                 }else{
                     HStack(spacing:14){
                         PrismGpu(enabled:!reduced && !ProcessInfo.processInfo.isLowPowerModeEnabled).frame(width:64,height:64)
@@ -235,9 +265,11 @@ struct ProjectorScreen:View {
                 if !library.message.isEmpty {Text(library.message).font(.callout)}
                 Text("Up next").font(.title3.weight(.semibold))
                 if library.items.isEmpty{Text("Imported content will appear here.").font(.callout).foregroundStyle(.secondary).padding(.vertical,10)}
-                QueueList(library:library)
+                QueueList(library:library,onOpen:{withAnimation(reduced ? nil:.easeInOut(duration:0.25)){scroll.scrollTo("preview",anchor:.top)}})
                 Label("Physical projection unavailable on this device",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).padding(.vertical,8)
             }.padding(16)
+        }
+        .onChange(of:library.pendingNext?.id){_,id in if id != nil{withAnimation(reduced ? nil:.easeInOut(duration:0.25)){scroll.scrollTo("preview",anchor:.top)}}}
         }.onDisappear{library.playing=false}.tint(tint).sensoryFeedback(.selection,trigger:tick)
         .sheet(item:$source,onDismiss:{
             if pendingFiles{pendingFiles=false;filePicker=true}
@@ -263,10 +295,10 @@ struct ProjectorScreen:View {
                 Spacer(minLength:0)
             }.padding(24).presentationDetents([.medium,.large]).presentationDragIndicator(.visible).tint(tint)
         }
-        .fullScreenCover(isPresented:$presenting,onDismiss:{library.playing=false}){
+        .fullScreenCover(isPresented:$presenting,onDismiss:{library.endPresentation()}){
             if let item=library.selected,let url=library.url(item){
                 VStack(spacing:12){
-                    HStack{Text(item.name).font(.headline).lineLimit(2);Spacer();Button("Done"){presenting=false}.padding(10)}.padding(.horizontal)
+                    HStack{Text(item.name).font(.headline).lineLimit(2);Spacer();Button("Done"){library.endPresentation();presenting=false}.padding(10)}.padding(.horizontal)
                     StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity,maxHeight:.infinity)
                 }.padding(.vertical).background(scheme == .dark ? midnight:Color.white).tint(tint)
             }

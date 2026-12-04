@@ -103,7 +103,9 @@ class MainActivity : ComponentActivity() {
             }
         }}){padding->
             key(tab,checks,notes){
-                Column(Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                val pageScroll=rememberScrollState()
+                LaunchedEffect(tab,library.pendingNext?.id){if(tab==0&&library.pendingNext!=null)pageScroll.scrollTo(0)}
+                Column(Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(pageScroll).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
                     when(tab){
                         0 -> ProjectorScreen(library,reduced,lab.foreground)
                         1 -> StudioLibraryScreen(library,open={tab=0})

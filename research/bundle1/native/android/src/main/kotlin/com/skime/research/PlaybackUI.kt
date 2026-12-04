@@ -82,6 +82,22 @@ import java.io.File
     }
     kind?.let{PlaybackPreferencesSheet(library,it,close={kind=null})}
 }
+@Composable internal fun NextPresentationChoice(library:StudioLibrary){
+    library.pendingNext?.let{item->
+        Text("Present this next?",style=MaterialTheme.typography.titleMedium)
+        Text(item.name)
+        Text("Preview is ready independently. Confirm to use this item for the next on-device presentation without moving it in the queue. Physical projection is unavailable.",style=MaterialTheme.typography.bodySmall)
+        Button(onClick={library.confirmNext()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Yes, present next")}
+        TextButton(onClick={library.previewOnly()},modifier=Modifier.heightIn(min=48.dp)){Text("Preview only")}
+    }
+    library.confirmedNext?.let{item->
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text("Next: "+item.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+            TextButton(onClick={library.cancelNext()},modifier=Modifier.heightIn(min=48.dp)){Text("Clear")}
+        }
+        Text("Your saved queue order is unchanged.",style=MaterialTheme.typography.bodySmall)
+    }
+}
 @Composable internal fun QueueList(library:StudioLibrary,onOpen:(()->Unit)?=null){
     var removal by remember{mutableStateOf<StudioItem?>(null)}
     if(library.items.isNotEmpty())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -94,7 +110,7 @@ import java.io.File
                 Column(Modifier.padding(horizontal=12.dp,vertical=4.dp)){
                     TextButton(onClick={library.select(item);onOpen?.invoke()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription=item.name+", position "+(i+1)+" of "+library.items.size;selected=library.selected?.id==item.id}){
                         Text(String.format(java.util.Locale.ROOT,"%02d",i+1));Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)){Text(item.name);Text(if(library.selected?.id==item.id)"Selected" else item.kind.name.lowercase(),style=MaterialTheme.typography.bodySmall)}
+                        Column(Modifier.weight(1f)){Text(item.name);Text(if(library.confirmedNext?.id==item.id)"Present next" else if(library.selected?.id==item.id)"Previewing" else item.kind.name.lowercase(),style=MaterialTheme.typography.bodySmall)}
                         Text("›")
                     }
                     HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)

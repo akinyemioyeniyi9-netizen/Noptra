@@ -73,6 +73,28 @@ struct GlobalPlaybackSettings:View{
         }.sheet(isPresented:Binding(get:{category != nil},set:{if !$0{category=nil}})){if let category=category{PlaybackPreferencesSheet(library:library,kind:category)}}
     }
 }
+struct NextPresentationChoice:View{
+    @ObservedObject var library:StudioLibrary
+    var body:some View{
+        VStack(alignment:.leading,spacing:10){
+            if let item=library.pendingNext{
+                Text("Present this next?").font(.headline)
+                Text(item.name).font(.subheadline)
+                Text("Preview is ready independently. Confirm to use this item for the next on-device presentation, without moving it in the queue. Physical projection is unavailable.").font(.caption).foregroundStyle(.secondary)
+                Button{library.confirmNext()}label:{Label("Yes, present next",systemImage:"checkmark.circle").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent)
+                Button("Preview only"){library.previewOnly()}.frame(minHeight:44)
+            }
+            if let item=library.confirmedNext{
+                HStack{
+                    Label("Next: \(item.name)",systemImage:"checkmark.circle.fill").font(.subheadline).fixedSize(horizontal:false,vertical:true)
+                    Spacer(minLength:4)
+                    Button("Clear"){library.cancelNext()}.frame(minHeight:44).accessibilityLabel("Clear next presentation override")
+                }
+                Text("Your saved queue order is unchanged.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
 struct QueueList:View{
     @ObservedObject var library:StudioLibrary
     var onOpen:(()->Void)?=nil
@@ -98,7 +120,7 @@ struct QueueList:View{
                             Image(systemName:item.kind == .photo ? "photo":item.kind == .audio ? "waveform":item.kind == .document ? "doc.text":"play.rectangle").font(.title3).foregroundStyle(.tint).accessibilityHidden(true)
                             VStack(alignment:.leading,spacing:4){
                                 Text(item.name).font(.subheadline.weight(.medium)).fixedSize(horizontal:false,vertical:true)
-                                Text(library.selected?.id == item.id ? "Selected":item.kind.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)
+                                Text(library.confirmedNext?.id == item.id ? "Present next":library.selected?.id == item.id ? "Previewing":item.kind.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength:0)
                             Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)

@@ -58,6 +58,10 @@ internal class StudioLibrary(context:Context) {
     private val prefs=app.getSharedPreferences("skime_media_index",Context.MODE_PRIVATE)
     var items by mutableStateOf(load()); private set
     var selected by mutableStateOf(items.firstOrNull{it.id==prefs.getString("selection",null)} ?: items.firstOrNull());private set
+    var pendingNext by mutableStateOf<StudioItem?>(null);private set
+    var confirmedNext by mutableStateOf<StudioItem?>(null);private set
+    var presentationCursor by mutableStateOf(items.firstOrNull());private set
+    var presentationActive by mutableStateOf(false);private set
     var playing by mutableStateOf(false)
     var restart by mutableIntStateOf(0)
     private var defaults by mutableStateOf(readPreferences("playback_defaults"))
@@ -83,7 +87,21 @@ internal class StudioLibrary(context:Context) {
     }
     fun reset(item:StudioItem){overrides=overrides-item.id;writePreferences("playback_overrides",overrides)}
     private fun updateQueueSelection(item:StudioItem?){selected=item;prefs.edit().putString("selection",item?.id).apply();restart++}
-    fun select(item:StudioItem){playing=false;updateQueueSelection(item)}
+    fun select(item:StudioItem){
+        if(item !in items||presentationActive)return
+        playing=false;updateQueueSelection(item);pendingNext=item
+    }
+    fun confirmNext(){confirmedNext=pendingNext?.takeIf{it in items} ?: confirmedNext;pendingNext=null}
+    fun previewOnly(){pendingNext=null}
+    fun cancelNext(){confirmedNext=null}
+    fun beginPresentation(){
+        val target=confirmedNext ?: presentationCursor ?: items.firstOrNull() ?: return
+        if(target !in items)return
+        playing=false;pendingNext=null;confirmedNext=null
+        presentationCursor=target;updateQueueSelection(target);presentationActive=true
+    }
+    fun endPresentation(){playing=false;presentationActive=false}
+
     fun move(item:StudioItem,offset:Int){
         val i=items.indexOf(item);if(i<0||i+offset !in items.indices)return
         val next=items.toMutableList();java.util.Collections.swap(next,i,i+offset)
@@ -94,9 +112,10 @@ internal class StudioLibrary(context:Context) {
         val p=preferences(item)
         if(automatic&&!p.automatic){playing=false;return}
         val i=items.indexOf(item)
-        val next=if(p.shuffle&&direction>0&&!(automatic&&p.repeatMode=="One")&&items.size>1)items.indices.filter{it!=i}.random() else PlaybackPolicy.nextIndex(items.size,i,direction,p.repeatMode,automatic)
+        val override=confirmedNext?.let{items.indexOf(it)}?.takeIf{it>=0}
+        val next=if(presentationActive&&direction>0&&override!=null){confirmedNext=null;override}else if(p.shuffle&&direction>0&&!(automatic&&p.repeatMode=="One")&&items.size>1)items.indices.filter{it!=i}.random() else PlaybackPolicy.nextIndex(items.size,i,direction,p.repeatMode,automatic)
         if(next==null){playing=false;return}
-        updateQueueSelection(items[next]);if(automatic&&selected?.kind==MediaKind.YOUTUBE)playing=false
+        updateQueueSelection(items[next]);pendingNext=null;if(presentationActive)presentationCursor=selected;if(automatic&&selected?.kind==MediaKind.YOUTUBE)playing=false
     }
     var message by mutableStateOf("")
     private fun load():List<StudioItem> = runCatching {
@@ -160,15 +179,15 @@ internal class StudioLibrary(context:Context) {
                 StudioItem(id,displayName.take(120).ifBlank{kind.name.lowercase().replaceFirstChar{it.uppercase()}},kind,dest.name)
             }catch(e:Exception){dest.delete();throw e}
         }
-        try { persist(queueWith(item));if(selected==null)updateQueueSelection(item);message="" }catch(e:Exception){file(item)?.delete();throw e}
+        try { persist(queueWith(item));if(selected==null)updateQueueSelection(item);if(presentationCursor==null)presentationCursor=item;message="" }catch(e:Exception){file(item)?.delete();throw e}
     }
     fun addLink(input:String) {
         val url=VideoLinks.canonical(input) ?: error("Enter a valid YouTube video link")
         val item=StudioItem(UUID.randomUUID().toString(),"YouTube video",MediaKind.YOUTUBE,url)
-        persist(queueWith(item));if(selected==null)updateQueueSelection(item);message=""
+        persist(queueWith(item));if(selected==null)updateQueueSelection(item);if(presentationCursor==null)presentationCursor=item;message=""
     }
     fun remove(item:StudioItem){
-        try{val index=items.indexOf(item);if(index<0)return;persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;updateQueueSelection(items.getOrNull(index.coerceAtMost(items.lastIndex)))};reset(item);file(item)?.let{if(it.exists()&&!it.delete())message="Removed from queue; local copy cleanup failed"}}catch(e:Exception){message=e.message.orEmpty()}
+        try{val index=items.indexOf(item);if(index<0)return;persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;updateQueueSelection(items.getOrNull(index.coerceAtMost(items.lastIndex)))};if(pendingNext?.id==item.id)pendingNext=null;if(confirmedNext?.id==item.id)confirmedNext=null;if(presentationCursor?.id==item.id)presentationCursor=items.getOrNull(index.coerceAtMost(items.lastIndex));reset(item);file(item)?.let{if(it.exists()&&!it.delete())message="Removed from queue; local copy cleanup failed"}}catch(e:Exception){message=e.message.orEmpty()}
     }
 }
 
@@ -204,7 +223,7 @@ internal class StudioLibrary(context:Context) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun ProjectorScreen(library:StudioLibrary,reduced:Boolean,foreground:Boolean){
     val scope=rememberCoroutineScope()
-    DisposableEffect(Unit){onDispose{library.playing=false}}
+    DisposableEffect(Unit){onDispose{library.endPresentation()}}
     LaunchedEffect(foreground){if(!foreground)library.playing=false}
     var busy by remember{mutableStateOf(false)}
     var link by remember{mutableStateOf("")}
@@ -217,7 +236,8 @@ internal class StudioLibrary(context:Context) {
     if(selected!=null){
         PrismPanel("PREVIEW",selected.name){
             if(!presenting)SelectedPreview(selected,library,foreground,reduced=reduced)
-            if(selected.kind!=MediaKind.YOUTUBE)Button(onClick={presenting=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Full-screen presentation")}
+            NextPresentationChoice(library)
+            if((library.confirmedNext ?: library.presentationCursor ?: selected).kind!=MediaKind.YOUTUBE)Button(onClick={library.beginPresentation();presenting=library.presentationActive},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Full-screen presentation")}
         }
     }else{
         Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp){
@@ -271,10 +291,10 @@ internal class StudioLibrary(context:Context) {
         }
     }
     if(presenting&&selected!=null){
-        Dialog(onDismissRequest={presenting=false;library.playing=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Dialog(onDismissRequest={presenting=false;library.endPresentation()},properties=DialogProperties(usePlatformDefaultWidth=false)){
             Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
                 Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);TextButton(onClick={presenting=false;library.playing=false}){Text("Done")}}
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);TextButton(onClick={presenting=false;library.endPresentation()}){Text("Done")}}
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){SelectedPreview(selected,library,foreground,true,reduced)}
                 }
             }
