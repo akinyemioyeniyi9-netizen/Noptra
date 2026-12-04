@@ -8,7 +8,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ios-screens:
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -52,26 +52,36 @@ jobs:
           }
           cap() {
             local name="$1"; shift
-            echo "Capturing portable preview: $name"
-            simctl terminate "$udid" "$id" || true
-            sleep 2
-            rm -f "$marker"
-            local result pid ready=0
-            result="$(simctl launch "$udid" "$id" "$@")"
-            echo "$result"
-            pid="$(echo "$result" | awk '{print $NF}')"
-            [[ "$pid" =~ ^[0-9]+$ ]] || { diagnostics; return 1; }
-            for i in $(seq 1 90); do
-              kill -0 "$pid" 2>/dev/null || { diagnostics; return 1; }
-              if [ -s "$marker" ]; then ready=1;break;fi
-              sleep 1
+            for attempt in 1 2; do
+              echo "Capturing portable preview: $name (attempt $attempt)"
+              simctl terminate "$udid" "$id" || true
+              sleep 3
+              rm -f "$marker"
+              local result pid ready=0
+              if result="$(simctl launch "$udid" "$id" "$@")"; then
+                echo "$result"
+                pid="$(echo "$result" | awk '{print $NF}')"
+                for i in $(seq 1 60); do
+                  if [ -s "$marker" ]; then ready=1;break;fi
+                  sleep 1
+                done
+                if [ "$ready" = 1 ] && [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+                  sleep 3
+                  if kill -0 "$pid" 2>/dev/null && simctl io "$udid" screenshot "$out/$name.png" && test -s "$out/$name.png"; then
+                    simctl terminate "$udid" "$id" || true
+                    return 0
+                  fi
+                fi
+              fi
+              echo "::warning::$name not ready on attempt $attempt"
+              diagnostics
             done
-            [ "$ready" = 1 ] || { diagnostics; return 1; }
-            sleep 3
-            kill -0 "$pid" 2>/dev/null || { diagnostics; return 1; }
-            simctl io "$udid" screenshot "$out/$name.png"
-            test -s "$out/$name.png"
+            return 1
           }
+          # Warm-up launch follows the proven MicroAstra capture workflow.
+          simctl launch "$udid" "$id" -skimeTab 0
+          sleep 8
+          simctl terminate "$udid" "$id" || true
           simctl ui "$udid" appearance dark
           for ms in 600 1300 2300; do cap "launch-${ms}ms" -skimeFrame "$ms"; done
           for appearance in dark light; do
@@ -130,10 +140,10 @@ jobs:
           manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -1)"
           test -n "$manager"
           yes | "$manager" --sdk_root="$sdk" --licenses >/dev/null || true
-          "$manager" --sdk_root="$sdk" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          "$manager" --sdk_root="$sdk" "platform-tools" "emulator" "system-images;android-35;default;x86_64"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/skime-avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$(dirname "$manager")/avdmanager" create avd -n skime -k "system-images;android-35;google_apis;x86_64" -d pixel_7 -p "$ANDROID_AVD_HOME/skime.avd" --force
+          echo no | "$(dirname "$manager")/avdmanager" create avd -n skime -k "system-images;android-35;default;x86_64" -d pixel_7 -p "$ANDROID_AVD_HOME/skime.avd" --force
           "$sdk/emulator/emulator" -list-avds | grep -Fx skime
           out="$RUNNER_TEMP/android-screens";mkdir -p "$out"
           adb="$sdk/platform-tools/adb"
@@ -175,23 +185,30 @@ jobs:
           retry_adb install -r research/bundle1/native/android/build/outputs/apk/debug/*.apk
           id=com.optovox.research.probe
           act="$id/com.optovox.research.MainActivity"
+          # Let first-boot services settle and warm up the app, as in MicroAstra.
+          sleep 20
+          retry_adb shell am start -W -n "$act" --ei skimeTab 0
+          sleep 8
+          "$adb" shell am force-stop "$id"
           cap() {
             local name="$1";shift
-            echo "Capturing portable preview: $name"
-            retry_adb shell am start -S -W -n "$act" "$@"
-            sleep 5
-            # Pixel Launcher ANR can cover an otherwise resumed application.
-            # Stop only this unrelated emulator home process; never suppress app ANRs.
-            "$adb" shell am force-stop com.google.android.apps.nexuslauncher
-            sleep 2
-            "$adb" shell pidof "$id" >/dev/null
-            "$adb" shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -F "$id" >/dev/null
-            "$adb" shell dumpsys window windows > "$out/$name-window.log"
-            grep -E "mCurrentFocus=" "$out/$name-window.log" | grep -F "$act"
-            # Reject system dialogs (including any ANR), rather than accepting a nonempty image.
-            if grep -E "mCurrentFocus=.*(Application Not Responding|Application Error|ANR|ErrorDialog)" "$out/$name-window.log"; then return 1; fi
-            "$adb" exec-out screencap -p > "$out/$name.png"
-            test -s "$out/$name.png"
+            for attempt in 1 2 3; do
+              echo "Capturing portable preview: $name (attempt $attempt)"
+              retry_adb shell am start -S -W -n "$act" "$@" || continue
+              sleep 5
+              "$adb" shell dumpsys window > "$out/$name-window.log"
+              grep -E "mCurrentFocus|mFocusedApp" "$out/$name-window.log" || true
+              if "$adb" shell pidof "$id" >/dev/null &&
+                 "$adb" shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -F "$id" >/dev/null &&
+                 grep -E "mCurrentFocus=" "$out/$name-window.log" | grep -F "$id/" | grep -F MainActivity >/dev/null &&
+                 ! grep -E "mCurrentFocus=.*(Application Not Responding|Application Error|ANR|ErrorDialog)" "$out/$name-window.log"; then
+                "$adb" exec-out screencap -p > "$out/$name.png"
+                test -s "$out/$name.png" && return 0
+              fi
+              echo "::warning::Focus not verified for $name on attempt $attempt"
+              sleep 5
+            done
+            return 1
           }
           "$adb" shell settings put global animator_duration_scale 1
           "$adb" shell cmd uimode night yes
