@@ -73,6 +73,14 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
         val scene=assetName.removePrefix("audio_scene_").removeSuffix(".glb")
         android.util.Log.i("SkimeAudit","SKIME_GPU_BOUNDS scene="+scene+" x="+location[0]+" y="+location[1]+" w="+width+" h="+height)
         boundsReported=true
+        for(delay in longArrayOf(300,1500,3000))postDelayed({
+            val b=getBitmap(64,64)
+            if(b==null)android.util.Log.i("SkimeAudit","SKIME_DIAG t="+delay+" bitmap=null") else {
+                val px=IntArray(64*64);b.getPixels(px,0,64,0,0,64,64);var lit=0;var nonblack=0;var mx=0
+                for(c in px){val r=(c shr 16) and 255;val g=(c shr 8) and 255;val bl=c and 255;val m=maxOf(r,g,bl);if(m>mx)mx=m;if(m>8)nonblack++;if(m>45&&m-minOf(r,g,bl)>12)lit++}
+                android.util.Log.i("SkimeAudit","SKIME_DIAG t="+delay+" lit="+lit+" nonblack="+nonblack+" max="+mx+" center="+Integer.toHexString(px[32*64+32])+" alpha="+alpha+" opaque="+isOpaque+" avail="+isAvailable)
+            }
+        },delay)
     }
     private fun schedule(){if(!scheduled && viewer!=null && isAttachedToWindow && windowVisibility==View.VISIBLE){scheduled=true;Choreographer.getInstance().postFrameCallback(callback)}}
     private fun cancel(){Choreographer.getInstance().removeFrameCallback(callback);scheduled=false}

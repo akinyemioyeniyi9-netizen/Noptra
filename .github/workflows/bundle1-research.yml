@@ -1,7 +1,7 @@
 name: Bundle 1 integrated research and runtime verification
 on:
   push:
-    branches: ['diag/c-swangle']
+    branches: ['diag/e-pixels']
 permissions:
   contents: read
 concurrency:
@@ -273,6 +273,8 @@ jobs:
                   pid="$(adb_call shell pidof "$id" | tr -d '\r' | awk '{print $1}')"
                   if adb_call logcat -d --pid="$pid" -s SkimeAudit:I | grep -E "SKIME_GPU_FRAME scene=$scene$" >/dev/null; then
                     echo "$name GPU first frame verified" | tee -a "$out/gpu-evidence.txt"
+                    adb_call logcat -d --pid="$pid" -s SkimeAudit:V | grep SKIME_DIAG || true
+                    ffmpeg -hide_banner -loglevel error -y -i "$out/$name.png" -vf "scale=360:-1" -q:v 6 "$out/$name-diag.jpg"; echo "=====BEGIN DIAGJPG $name"; base64 -w 3000 "$out/$name-diag.jpg"; echo; echo "=====END DIAGJPG"
                     python3 design/verify_native_audio_crop.py "$out/$name.png" "$out/$name-bounds.log" "$scene" | tee "$out/$name-composited.log" || return 1
                   else
                     echo "::error::$name GPU first frame not observed" | tee -a "$out/gpu-evidence.txt"
