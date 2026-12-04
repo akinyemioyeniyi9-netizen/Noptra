@@ -230,7 +230,7 @@ jobs:
           "$sdk/emulator/emulator" -version
           "$sdk/emulator/emulator" -accel-check
           export ANDROID_SERIAL=emulator-5554
-          nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader -memory 3072 > "$out/emulator.log" 2>&1 &
+          nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader_indirect -memory 3072 > "$out/emulator.log" 2>&1 &
           emulator_pid=$!
           cleanup() {
             rc=$?
@@ -264,6 +264,42 @@ jobs:
           retry_adb install -r research/bundle1/native/android/build/outputs/apk/debug/*.apk
           id=com.optovox.research.probe
           act="$id/com.optovox.research.MainActivity"
+          # Recover only an explicitly identified emulator home-process ANR.
+          # Do not ignore, close, or suppress a Skime ANR or crash.
+          recover_home_anr() {
+            local focus home coords
+            focus="$("$adb" shell dumpsys window | grep 'mCurrentFocus=' || true)"
+            case "$focus" in
+              *"Application Not Responding: com.android.launcher3"*) home=com.android.launcher3 ;;
+              *"Application Not Responding: com.google.android.apps.nexuslauncher"*) home=com.google.android.apps.nexuslauncher ;;
+              *) return 0 ;;
+            esac
+            echo "::warning::Recovering unrelated emulator launcher ANR: $home"
+            "$adb" shell am force-stop "$home" || true
+            sleep 3
+            focus="$("$adb" shell dumpsys window | grep 'mCurrentFocus=' || true)"
+            if [[ "$focus" == *"Application Not Responding: $home"* ]]; then
+              if timeout 20 "$adb" shell uiautomator dump /sdcard/skime-dialog.xml >/dev/null; then
+                "$adb" exec-out cat /sdcard/skime-dialog.xml > "$out/launcher-dialog.xml"
+                coords="$(python3 - "$out/launcher-dialog.xml" <<'PY'
+          import re,sys,xml.etree.ElementTree as ET
+          root=ET.parse(sys.argv[1]).getroot()
+          for n in root.iter('node'):
+              if n.get('text','').strip().casefold()=='close app':
+                  v=list(map(int,re.findall(r'\d+',n.get('bounds',''))))
+                  if len(v)==4:
+                      print((v[0]+v[2])//2,(v[1]+v[3])//2)
+                      break
+          PY
+                )"
+                if [[ "$coords" =~ ^[0-9]+\ [0-9]+$ ]]; then
+                  read -r x y <<< "$coords"
+                  "$adb" shell input tap "$x" "$y"
+                  sleep 3
+                fi
+              fi
+            fi
+          }
           # Let first-boot services settle and warm up the app, as in MicroAstra.
           sleep 20
           retry_adb shell am start -W -n "$act" --ei skimeTab 0
@@ -275,6 +311,7 @@ jobs:
               echo "Capturing portable preview: $name (attempt $attempt)"
               retry_adb shell am start -S -W -n "$act" "$@" || continue
               sleep 5
+              recover_home_anr
               "$adb" shell dumpsys window > "$out/$name-window.log"
               grep -E "mCurrentFocus|mFocusedApp" "$out/$name-window.log" || true
               if "$adb" shell pidof "$id" >/dev/null &&
