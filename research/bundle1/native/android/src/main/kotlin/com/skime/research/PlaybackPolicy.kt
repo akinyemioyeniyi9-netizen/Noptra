@@ -12,6 +12,7 @@ internal object PlaybackPolicy {
         val last=groups.lastIndexOf(incoming)
         return if(last<0)groups.size else last+1
     }
+    fun <ID> canPresent(id:ID,queued:List<ID>,previewed:Set<ID>)=id in queued && id in previewed
     fun <ID> presentationStart(ids:List<ID>,confirmed:ID?,cursor:ID?):Int? {
         val next=confirmed?.let{ids.indexOf(it)} ?: -1
         if(next>=0)return next

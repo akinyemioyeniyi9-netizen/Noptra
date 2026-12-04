@@ -38,6 +38,13 @@ class PlaybackPolicyTest {
   assertEquals(0,PlaybackPolicy.presentationStart(listOf("audio","photo"),null,null))
   assertNull(PlaybackPolicy.presentationStart(emptyList<String>(),"removed",null))
  }
+ @Test fun previewGate(){
+  val ordered=listOf("photo","audio","pdf","video")
+  assertFalse(PlaybackPolicy.canPresent("video",ordered,setOf("photo")))
+  assertTrue(PlaybackPolicy.canPresent("video",ordered,setOf("photo","video")))
+  assertFalse(PlaybackPolicy.canPresent("removed",ordered,setOf("removed")))
+  assertFalse(PlaybackPolicy.canPresent("video",ordered,emptySet()))
+ }
  @Test fun durationAndFormats(){
   assertEquals(1.0,PlaybackPolicy.duration(0.0),0.0)
   assertEquals(3600.0,PlaybackPolicy.duration(5000.0),0.0)

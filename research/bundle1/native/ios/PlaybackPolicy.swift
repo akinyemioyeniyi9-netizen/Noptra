@@ -11,6 +11,9 @@ enum PlaybackPolicy {
     static func insertionIndex(groups:[String],incoming:String)->Int {
         groups.lastIndex(of:incoming).map{$0+1} ?? groups.count
     }
+    static func canPresent<ID:Hashable>(id:ID,queued:[ID],previewed:Set<ID>)->Bool {
+        queued.contains(id) && previewed.contains(id)
+    }
     static func presentationStart<ID:Equatable>(ids:[ID],confirmed:ID?,cursor:ID?)->Int? {
         if let confirmed=confirmed,let index=ids.firstIndex(of:confirmed){return index}
         if let cursor=cursor,let index=ids.firstIndex(of:cursor){return index}

@@ -58,6 +58,10 @@ import Foundation
         precondition(PlaybackPolicy.presentationStart(ids:ordered,confirmed:nil,cursor:nil)==0)
         precondition(PlaybackPolicy.presentationStart(ids:["audio","photo"],confirmed:nil,cursor:nil)==0)
         precondition(PlaybackPolicy.presentationStart(ids:[String](),confirmed:"removed",cursor:nil)==nil)
+        precondition(!PlaybackPolicy.canPresent(id:"video",queued:ordered,previewed:Set(["photo"])))
+        precondition(PlaybackPolicy.canPresent(id:"video",queued:ordered,previewed:Set(["photo","video"])))
+        precondition(!PlaybackPolicy.canPresent(id:"removed",queued:ordered,previewed:Set(["removed"])))
+        precondition(!PlaybackPolicy.canPresent(id:"video",queued:ordered,previewed:Set<String>()))
         print("Swift safety, brand, document, playback and queue policy assertions passed")
     }
 }

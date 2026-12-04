@@ -95,7 +95,7 @@ internal class StudioLibrary(context:Context) {
         playing=false;updateQueueSelection(item);pendingNext=item
     }
     fun markPreviewed(item:StudioItem){if(!presentationActive&&selected?.id==item.id&&item in items)previewed=previewed+item.id}
-    fun isPreviewed(item:StudioItem)=item.id in previewed
+    fun isPreviewed(item:StudioItem)=PlaybackPolicy.canPresent(item.id,items.map{it.id},previewed)
     fun confirmNext(){val item=pendingNext ?: return;if(item !in items||!isPreviewed(item))return;confirmedNext=item;pendingNext=null;previousPreview=null}
     fun previewOnly(){pendingNext=null;previousPreview=null}
     fun cancelSelection(){playing=false;updateQueueSelection(previousPreview?.takeIf{it in items} ?: presentationTarget ?: items.firstOrNull());pendingNext=null;previousPreview=null}
@@ -124,7 +124,7 @@ internal class StudioLibrary(context:Context) {
         val next=if(presentationActive&&direction>0&&override!=null){confirmedNext=null;override}else if(p.shuffle&&direction>0&&!(automatic&&p.repeatMode=="One")&&items.size>1)items.indices.filter{it!=i}.random() else PlaybackPolicy.nextIndex(items.size,i,direction,p.repeatMode,automatic)
         if(next==null){playing=false;return}
         val target=items[next]
-        if(presentationActive&&!isPreviewed(target)){playing=false;presentationActive=false;presentationCursor=target;select(target);return}
+        if(presentationActive&&!isPreviewed(target)){playing=false;presentationActive=false;select(target);return}
         updateQueueSelection(target);pendingNext=null;previousPreview=null;if(presentationActive)presentationCursor=selected;if(automatic&&selected?.kind==MediaKind.YOUTUBE)playing=false
     }
     var message by mutableStateOf("")

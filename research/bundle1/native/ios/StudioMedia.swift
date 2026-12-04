@@ -39,7 +39,7 @@ struct StudioImport: Transferable {
 @MainActor final class StudioLibrary: ObservableObject {
     @Published private(set) var items: [StudioItem] = []
     @Published var selected: StudioItem? {didSet{UserDefaults.standard.set(selected?.id.uuidString,forKey:"skime.queue.selection")}}
-    @Published private(set) var previewed:Set<UUID>=[]
+    @Published private(set) var previewed: Set<UUID> = []
     private var previousPreview:StudioItem?
     @Published private(set) var pendingNext:StudioItem?
     @Published private(set) var confirmedNext:StudioItem?
@@ -127,8 +127,8 @@ struct StudioImport: Transferable {
         if pendingNext == nil{previousPreview=selected}
         playing=false;selected=item;restart+=1;pendingNext=item
     }
-    func markPreviewed(_ item:StudioItem){if !presentationActive,selected?.id==item.id,items.contains(item){previewed.insert(item.id)}}
-    func isPreviewed(_ item:StudioItem)->Bool{previewed.contains(item.id)}
+    func markPreviewed(_ item:StudioItem){if !presentationActive,selected?.id==item.id,items.contains(item){if !previewed.contains(item.id){previewed.insert(item.id)}}}
+    func isPreviewed(_ item:StudioItem)->Bool{PlaybackPolicy.canPresent(id:item.id,queued:items.map(\.id),previewed:previewed)}
     func confirmNext(){
         guard let item=pendingNext,items.contains(item),isPreviewed(item) else{return}
         confirmedNext=item;pendingNext=nil;previousPreview=nil
@@ -166,7 +166,7 @@ struct StudioImport: Transferable {
         guard let next=next else {playing=false;return}
         let target=items[next]
         if presentationActive && !isPreviewed(target){
-            playing=false;presentationActive=false;presentationCursor=target;select(target);return
+            playing=false;presentationActive=false;select(target);return
         }
         selected=target;restart+=1;pendingNext=nil;previousPreview=nil
         if presentationActive{presentationCursor=selected}
