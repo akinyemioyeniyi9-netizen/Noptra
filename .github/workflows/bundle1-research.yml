@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'research/bundle1/**'
+      - 'design/**'
       - '.github/workflows/bundle1-research.yml'
 permissions:
   contents: read
@@ -45,7 +46,7 @@ jobs:
           src=research/bundle1/native/ios
           mkdir -p Payload/OptovoxProbe.app
           sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
-          xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk "$sdk" -parse-as-library "$src/TorchCapability.swift" "$src/ProbeApp.swift" -o Payload/OptovoxProbe.app/OptovoxProbe
+          xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk "$sdk" -parse-as-library "$src/TorchCapability.swift" "$src/OpticalLab.swift" "$src/ProbeApp.swift" -o Payload/OptovoxProbe.app/OptovoxProbe
           cp "$src/Info.plist" Payload/OptovoxProbe.app/Info.plist
           plutil -lint Payload/OptovoxProbe.app/Info.plist
           lipo Payload/OptovoxProbe.app/OptovoxProbe -verify_arch arm64
