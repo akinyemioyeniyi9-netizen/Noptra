@@ -141,7 +141,7 @@ jobs:
               echo "Capturing portable preview: $name (attempt $attempt)"
               simctl terminate "$udid" "$id" || true
               sleep 3
-              rm -f "$marker"
+              rm -f "$marker" "$container/tmp/skime-audit-diagnostics"
               local result pid ready=0
               if result="$(simctl launch "$udid" "$id" "$@")"; then
                 echo "$result"
@@ -157,6 +157,10 @@ jobs:
                     echo "=====BEGIN $name.jpg====="
                     base64 -i "$out/$name.jpg" | fold -w 3000
                     echo "=====END $name.jpg====="
+                    if test -f "$container/tmp/skime-audit-diagnostics"; then
+                      cp "$container/tmp/skime-audit-diagnostics" "$out/$name-audio.log"
+                      cat "$out/$name-audio.log"
+                    fi
                     case "$name" in fixture-audio-[0-9]*)
                       scene="${name##*-}"
                       if test -s "$container/tmp/skime-gpu-frame-$scene"; then
@@ -170,6 +174,10 @@ jobs:
                 fi
               fi
               echo "::warning::$name not ready on attempt $attempt"
+              if test -f "$container/tmp/skime-audit-diagnostics"; then
+                cp "$container/tmp/skime-audit-diagnostics" "$out/$name-attempt-$attempt-audio.log"
+                cat "$out/$name-attempt-$attempt-audio.log"
+              fi
               diagnostics
             done
             return 1

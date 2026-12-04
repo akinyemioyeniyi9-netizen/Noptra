@@ -17,6 +17,15 @@ enum PreviewRoute {
         try? Data("\(pid):\(route)".utf8).write(to:marker,options:.atomic)
         #endif
     }
+    static func auditDiagnostic(_ message:String){
+        #if targetEnvironment(simulator)
+        guard fixture != nil else{return}
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("skime-audit-diagnostics")
+        let line="\(ProcessInfo.processInfo.processIdentifier): \(message)\n"
+        let previous=(try? String(contentsOf:url,encoding:.utf8)) ?? ""
+        try? Data((String(previous.suffix(16000))+line).utf8).write(to:url,options:.atomic)
+        #endif
+    }
     static var fixture:String?{
         #if targetEnvironment(simulator)
         let args=ProcessInfo.processInfo.arguments
@@ -130,7 +139,9 @@ struct RootView: View {
                 if let next=library.items.first(where:{$0.name==names[3]}){library.save(settings,kind:.photo,item:next)}
             }
             library.save(settings,kind:target.kind,item:target)
+            library.auditPlaybackAdvanced=false;library.auditAudioSignal=false
             library.select(target);library.previewOnly()
+            PreviewRoute.auditDiagnostic("Selected fixture "+route)
             for _ in 0..<200{
                 if Task.isCancelled{return}
                 if library.isPreviewed(target){break}
@@ -144,7 +155,10 @@ struct RootView: View {
                     if library.auditPlaybackAdvanced && (route=="video" || library.auditAudioSignal){break}
                     try await Task.sleep(for:.milliseconds(100))
                 }
-                guard library.auditPlaybackAdvanced,route=="video" || library.auditAudioSignal else{throw StudioError.unsupported}
+                guard library.auditPlaybackAdvanced,route=="video" || library.auditAudioSignal else{
+                    PreviewRoute.auditDiagnostic("Playback evidence missing: advanced=\(library.auditPlaybackAdvanced), signal=\(library.auditAudioSignal), playing=\(library.playing)")
+                    throw StudioError.unsupported
+                }
             }
             if route.hasPrefix("transition-"){
                 library.playing=true
@@ -160,6 +174,7 @@ struct RootView: View {
             PreviewRoute.markReady("fixture-"+route)
         }catch{
             library.message="Audit fixture failed: "+error.localizedDescription
+            PreviewRoute.auditDiagnostic("SKIME_AUDIT_FAILURE "+route+" "+error.localizedDescription)
             print("SKIME_AUDIT_FAILURE "+route+" "+error.localizedDescription)
         }
     }

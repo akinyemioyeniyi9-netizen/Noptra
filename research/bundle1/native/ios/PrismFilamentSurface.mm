@@ -52,7 +52,12 @@ using utils::EntityManager;
         CAMetalLayer *layer=(CAMetalLayer*)self.layer;
         layer.pixelFormat=MTLPixelFormatBGRA8Unorm;
         layer.opaque=NO;
+#if TARGET_OS_SIMULATOR
+        // Intel-hosted simulator graphics are virtualised; avoid device-scale render pressure.
+        self.contentScaleFactor=1.0;
+#else
         self.contentScaleFactor=UIScreen.mainScreen.scale;
+#endif
     }
     return self;
 }
@@ -113,7 +118,11 @@ using utils::EntityManager;
     LightManager::Builder(LightManager::Type::DIRECTIONAL).color({1.f,.71f,.43f}).intensity(28000.f).direction({.68f,.24f,-.69f}).castShadows(false).build(*_engine,_fill);
     _scene->addEntity(_key);_scene->addEntity(_fill);
     _clock=[CADisplayLink displayLinkWithTarget:self selector:@selector(render:)];
+#if TARGET_OS_SIMULATOR
+    _clock.preferredFramesPerSecond=15;
+#else
     _clock.preferredFramesPerSecond=30;
+#endif
     [_clock addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 - (void)render:(CADisplayLink*)sender {

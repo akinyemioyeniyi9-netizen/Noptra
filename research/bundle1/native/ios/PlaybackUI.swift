@@ -348,7 +348,13 @@ private struct StudioVideoSurface:UIViewRepresentable{
         scheduled=true
     }
     func play()throws{
-        if !engine.isRunning{try engine.start()}
+        if !engine.isRunning{
+            let session=AVAudioSession.sharedInstance()
+            try session.setCategory(.playback,mode:.default)
+            try session.setActive(true)
+            engine.prepare()
+            try engine.start()
+        }
         if !scheduled{schedule(saved)}
         if !node.isPlaying{node.play()}
     }
@@ -386,7 +392,8 @@ struct NativeMediaPresentation:View{
     @Environment(\.accessibilityReduceMotion) private var reduced
     init(library:StudioLibrary,item:StudioItem,url:URL,fullScreen:Bool=false){
         self.library=library;self.item=item;self.url=url;self.fullScreen=fullScreen
-        _player=State(initialValue:AVPlayer(url:url))
+        // Keep a single empty player; attach a source only for video or an explicit audio fallback.
+        _player=State(initialValue:AVPlayer())
         #if targetEnvironment(simulator)
         _preferences=State(initialValue:PreviewRoute.fixture=="audio-eq")
         _equalizerOnly=State(initialValue:PreviewRoute.fixture=="audio-eq")
@@ -462,7 +469,7 @@ struct NativeMediaPresentation:View{
             }else{Color.clear.frame(height:220).accessibilityHidden(true)}
         }
         .background{
-            AudioVisualCanvas(prefs:prefs,levels:levels,playing:library.playing,reduced:reduced)
+            AudioVisualCanvas(prefs:prefs,levels:levels,playing:library.playing && position>0.25 && levels.amplitude>0.005,reduced:reduced)
                 .accessibilityHidden(true)
         }
         .overlay(alignment:.topTrailing){
@@ -481,19 +488,35 @@ struct NativeMediaPresentation:View{
     @ViewBuilder private var mediaSurface:some View{
         if isAudio{audioSurface}else{videoSurface}
     }
+    @MainActor private func startAudioFallback(_ reason:String){
+        guard isAudio else{return}
+        PreviewRoute.auditDiagnostic("Audio EQ unavailable: "+reason)
+        let resumePosition=position
+        eqAudio?.dispose();eqAudio=nil
+        ready=false
+        let fallback=AVPlayerItem(url:url)
+        player.replaceCurrentItem(with:fallback)
+        player.volume=Float(volume);player.isMuted=muted
+        if resumePosition>0{player.seek(to:CMTime(seconds:resumePosition,preferredTimescale:600))}
+        audioSetup=true
+    }
     @MainActor private func prepareMedia() async{
         if isAudio{
-            if let audio=try? StudioEqualizedAudio(url:url){
+            do{
+                let audio=try StudioEqualizedAudio(url:url)
                 eqAudio=audio;length=audio.length;ready=true
                 audio.onEnd={[weak library] in
                     guard let library=library,library.selected?.id==item.id else{return}
                     library.advance(1,automatic:true)
                 }
                 library.markPreviewed(item)
-            }
+                PreviewRoute.auditDiagnostic("Equalised audio prepared")
+            }catch{startAudioFallback(error.localizedDescription)}
             audioSetup=true
+        }else{
+            player.replaceCurrentItem(with:AVPlayerItem(url:url))
         }
-        guard let asset=player.currentItem?.asset else{return}
+        let asset=AVURLAsset(url:url)
         if eqAudio==nil,let d=try? await asset.load(.duration),d.seconds.isFinite{length=max(0,d.seconds)}
         guard isAudio,let metadata=try? await asset.load(.commonMetadata) else{return}
         for entry in metadata{
@@ -517,7 +540,10 @@ struct NativeMediaPresentation:View{
         while !Task.isCancelled{
             levels=await AudioSpectrum.analyse(url,position:position)
             #if targetEnvironment(simulator)
-            if PreviewRoute.fixture != nil,levels.amplitude>0.005{library.auditAudioSignal=true}
+            if PreviewRoute.fixture != nil,levels.amplitude>0.005,!library.auditAudioSignal{
+                library.auditAudioSignal=true
+                PreviewRoute.auditDiagnostic("Non-silent decoded audio samples verified")
+            }
             #endif
             do{try await Task.sleep(for:.milliseconds(500))}catch{return}
         }
@@ -528,23 +554,38 @@ struct NativeMediaPresentation:View{
             player.pause()
             audio.configure(gains:prefs.eqGains,speed:prefs.speed,volume:volume,muted:muted)
             do{if shouldPlay{try audio.play()}else{audio.pause()}}
-            catch{playbackFailed=true;ready=false;library.playing=false;library.previewFailed(item);return}
-        }else if shouldPlay && (!isAudio || audioSetup){player.playImmediately(atRate:Float(prefs.speed))}
-        else{player.pause()}
+            catch{startAudioFallback(error.localizedDescription);return}
+        }else if shouldPlay && (!isAudio || audioSetup){
+            player.playImmediately(atRate:Float(prefs.speed))
+            PreviewRoute.auditDiagnostic("Native player start")
+        }else{player.pause()}
+        let started=ProcessInfo.processInfo.systemUptime
+        let initialPosition=position
         while !Task.isCancelled{
             do{try await Task.sleep(for:.milliseconds(150))}catch{return}
             if let audio=eqAudio{
                 position=audio.position
                 #if targetEnvironment(simulator)
-                if PreviewRoute.fixture != nil,position>0.25,library.selected?.id==item.id{library.auditPlaybackAdvanced=true}
+                if PreviewRoute.fixture != nil,position>0.25,library.selected?.id==item.id,!library.auditPlaybackAdvanced{
+                    library.auditPlaybackAdvanced=true
+                    PreviewRoute.auditDiagnostic("Equalised audio clock advanced")
+                }
                 #endif
+                // A started engine with no progressing render clock is not successful playback.
+                if shouldPlay,ProcessInfo.processInfo.systemUptime-started>5,position<=initialPosition+0.1{
+                    startAudioFallback("render clock did not advance")
+                    return
+                }
                 continue
             }
             if isAudio && !audioSetup{continue}
             let seconds=player.currentTime().seconds
             if seconds.isFinite{position=max(0,seconds)}
             #if targetEnvironment(simulator)
-            if PreviewRoute.fixture != nil,position>0.25,library.selected?.id==item.id{library.auditPlaybackAdvanced=true}
+            if PreviewRoute.fixture != nil,position>0.25,library.selected?.id==item.id,!library.auditPlaybackAdvanced{
+                library.auditPlaybackAdvanced=true
+                PreviewRoute.auditDiagnostic("Native player clock advanced")
+            }
             #endif
             if player.currentItem?.status == .readyToPlay{ready=true;library.markPreviewed(item)}
             if player.currentItem?.status == .failed{ready=false;playbackFailed=true;library.playing=false;library.previewFailed(item);return}
@@ -564,7 +605,12 @@ struct NativeMediaPresentation:View{
         .onChange(of:muted){_,v in player.isMuted=v}
         .onChange(of:prefs.speed){_,v in if library.playing && eqAudio==nil{player.rate=Float(v)}}
         .onChange(of:phase){_,v in if v != .active{eqAudio?.pause();player.pause();library.playing=false}}
-        .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){_ in eqAudio?.pause();player.pause();library.playing=false}
+        .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){note in
+            guard let raw=note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue:raw) == .began else{return}
+            PreviewRoute.auditDiagnostic("Audio session interruption began")
+            eqAudio?.pause();player.pause();library.playing=false
+        }
         .onReceive(NotificationCenter.default.publisher(for:.AVPlayerItemDidPlayToEndTime)){note in
             if eqAudio==nil,let ended=note.object as? AVPlayerItem,ended === player.currentItem,library.selected?.id==item.id{library.advance(1,automatic:true);if !library.playing{seek(0)}}
         }
