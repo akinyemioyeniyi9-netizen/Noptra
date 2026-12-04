@@ -11,7 +11,7 @@ A native iOS (SwiftUI) and Android (Jetpack Compose) presentation app that prepa
 - **Settings**: playback defaults, equaliser, Projector mode, launch sound, and Advanced diagnostics (device checks).
 
 ## What it does not do
-The phone cannot form an optical image by itself: the public torch interface gives only one brightness value. Skime never claims physical wall projection; "Start projection" stays disabled until a validated mechanism exists. See `design/PROJECTOR_PRODUCT.md`.
+The phone cannot form an optical image by itself: the public torch interface gives only one brightness value. Skime never claims physical wall projection; "Start projection" unlocks after a successful preview and sends that item to the screen, pico projector or lens mode you chose. See `design/PROJECTOR_PRODUCT.md`.
 
 ## Layout
 - `research/bundle1/native/ios`, `research/bundle1/native/android`: the two apps and their portable policy tests.

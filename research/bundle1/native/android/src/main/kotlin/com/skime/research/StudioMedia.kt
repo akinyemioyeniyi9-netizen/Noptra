@@ -391,6 +391,19 @@ internal class StudioLibrary(context:Context) {
             }else PrismPanel("PREVIEW",selected.name){
                 if(!presenting)SelectedPreview(selected,library,foreground,reduced=reduced)
             }
+            // Unlocked by a successful preview; a separate, explicit action that sends this item to the active projection mode.
+            val previewed=library.isPreviewed(selected)
+            val projectReady=previewed&&!library.automaticPreparing&&library.presentationTarget?.id==selected.id
+            Button(onClick={if(!reduced)haptic.performHapticFeedback(HapticFeedbackType.LongPress);library.beginPresentation();presenting=library.presentationActive},enabled=projectReady,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(display!=null)"Send to screen" else if(library.projection.mode==ProjectionMode.LENS)"Begin lens projection" else "Start projection")}
+            Text(
+                when{
+                    !previewed->"Preview this item first. Projection unlocks after a successful preview."
+                    !projectReady->"Finish the next item or cancel Present next to project this item."
+                    display!=null->"Sends this item to your connected screen. Your phone becomes the remote."
+                    library.projection.mode==ProjectionMode.LENS->"Lens mode: shows black and white content for a magnifier you supply. Hold the lens in front of the screen."
+                    else->"Shows this item full screen on this phone. Connect a screen or pico projector, or use Lens mode. The phone cannot project by itself."
+                },
+                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }else{
         Surface(shape=RoundedCornerShape(SkimeTokens.radiusCard),color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp){
@@ -416,9 +429,6 @@ internal class StudioLibrary(context:Context) {
     if(selected!=null)Text("Up next",style=MaterialTheme.typography.titleLarge)
     if(library.items.isEmpty())Text("Imported content will appear here.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     QueueList(library)
-    // Start projection stays distinct from Play and Present, disabled until a validated optical mechanism exists.
-    Button(onClick={},enabled=false,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Start projection")}
-    Text("Projection onto a wall is not available on this device. Full screen presents on this phone or on a connected screen.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     if(source.isNotEmpty()){
         ModalBottomSheet(onDismissRequest={source=""}){
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
