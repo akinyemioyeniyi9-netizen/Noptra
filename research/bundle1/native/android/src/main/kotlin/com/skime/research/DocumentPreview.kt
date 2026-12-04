@@ -114,7 +114,7 @@ private fun extractXml(zip:ZipFile,path:String):String {
     parser.parse(InputSource(bytes.inputStream()),handler)
     return text.toString().trim()
 }
-private fun documentSections(file:File):List<String>{
+internal fun documentSections(file:File):List<String>{
     val ext=file.extension.lowercase()
     if(ext in DocumentPolicy.textExtensions){
         require(file.length() in 1..2_000_000){"Text preview exceeds 2 MB"}

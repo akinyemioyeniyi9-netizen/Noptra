@@ -22,6 +22,9 @@ import Foundation
         for input in ["http://youtu.be/dQw4w9WgXcQ","https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ","https://user@youtube.com/watch?v=dQw4w9WgXcQ","https://youtu.be/abc","https://www.youtube.com:444/watch?v=dQw4w9WgXcQ"] {
             precondition(VideoLinks.youtubeURL(input)==nil)
         }
-        print("Swift safety, brand motion, media link and target geometry assertions passed")
+        for ext in ["PDF","ppt","pptx","pps","ppsx","doc","docx","xls","xlsx","csv","odt","odp","ods","txt","rtf","md"] { precondition(DocumentPolicy.supports(ext)) }
+        for ext in ["exe","html","zip","js",""] { precondition(!DocumentPolicy.supports(ext)) }
+        precondition(DocumentPolicy.label("pptx")=="Presentation" && DocumentPolicy.label("XLSX")=="Spreadsheet")
+        print("Swift safety, brand motion, media link, document policy and target geometry assertions passed")
     }
 }

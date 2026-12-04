@@ -53,3 +53,14 @@ for entry in subprocess.check_output(["git","-C",str(root),"ls-files","-z"]).spl
     assert path.is_file(),str(path)
     assert not any(word in path.read_bytes().lower() for word in retired),str(path)
 print("Complete tracked-tree brand regression check passed")
+
+# Public interface copy and grouped content entry regression.
+for rel in ("ios/StudioMedia.swift","android/src/main/kotlin/com/skime/research/StudioMedia.kt"):
+    source=(native/rel).read_text()
+    for label in ("Your world, in view.","Media, documents and presentations.","Import content","Documents","Online","Recent content"):
+        assert label in source,(rel,label)
+for rel in ("ios/ProbeApp.swift","ios/BrandUI.swift","ios/StudioMedia.swift","android/src/main/kotlin/com/skime/research/MainActivity.kt","android/src/main/kotlin/com/skime/research/BrandUI.kt","android/src/main/kotlin/com/skime/research/StudioMedia.kt"):
+    source=(native/rel).read_text().lower()
+    for label in ("research journal","optical research","skime / r&d",'"research"'):
+        assert label not in source,(rel,label)
+print("Grouped source and public copy regression passed")

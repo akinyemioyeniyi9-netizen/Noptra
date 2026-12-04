@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           src=research/bundle1/native/ios
-          swiftc "$src/LabPolicy.swift" "$src/BrandMotion.swift" "$src/ProjectionPolicy.swift" "$src/tests/PolicyTest.swift" -o "$RUNNER_TEMP/lab-policy-test"
+          swiftc "$src/LabPolicy.swift" "$src/BrandMotion.swift" "$src/ProjectionPolicy.swift" "$src/DocumentPolicy.swift" "$src/tests/PolicyTest.swift" -o "$RUNNER_TEMP/lab-policy-test"
           "$RUNNER_TEMP/lab-policy-test"
           mkdir -p Payload/SkimeProbe.app
           bash "$src/build_native.sh" iphoneos arm64 Payload/SkimeProbe.app
