@@ -204,7 +204,7 @@ internal class StudioLibrary(context:Context) {
         Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp){
             Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
                 PrismGpu(Modifier.size(64.dp),enabled=!reduced&&foreground)
-                Column(Modifier.weight(1f)){Text("Choose your content",style=MaterialTheme.typography.headlineSmall);Text("Media, documents and presentations.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                Column(Modifier.weight(1f)){Text("Up next",style=MaterialTheme.typography.headlineSmall);Text("Media, documents and presentations.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
             }
         }
     }

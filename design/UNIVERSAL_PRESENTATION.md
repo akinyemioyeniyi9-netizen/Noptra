@@ -1,6 +1,6 @@
 # Universal presentation workspace 0.5
 
-Product headline: **Choose your content** Supporting copy: Media, documents and presentations.
+Product headline: **Up next** Supporting copy: Media, documents and presentations.
 
 The grouped entry architecture separates content types (Media, Documents, Online) from locations (native system file picker and installed cloud providers). The original transparent Filament launcher is retained. Compact brand lockup, spring press feedback, grouped sheets, recent content, and fixed navigation replace the oversized hero and tile grid. Device checks and observations remain in Advanced diagnostics; no research copy in ordinary navigation.
 

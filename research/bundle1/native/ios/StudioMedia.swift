@@ -181,7 +181,7 @@ struct ProjectorScreen:View {
                 }else{
                     HStack(spacing:14){
                         PrismGpu(enabled:!reduced && !ProcessInfo.processInfo.isLowPowerModeEnabled).frame(width:64,height:64)
-                        VStack(alignment:.leading,spacing:6){Text("Choose your content").font(.title2.weight(.semibold));Text("Media, documents and presentations.").font(.subheadline).foregroundStyle(.secondary)}
+                        VStack(alignment:.leading,spacing:6){Text("Up next").font(.title2.weight(.semibold));Text("Media, documents and presentations.").font(.subheadline).foregroundStyle(.secondary)}
                         Spacer(minLength:0)
                     }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(.thinMaterial,in:RoundedRectangle(cornerRadius:20))
                 }
