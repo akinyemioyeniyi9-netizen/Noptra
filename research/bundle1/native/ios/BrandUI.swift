@@ -138,6 +138,7 @@ struct PrismPanel<Content:View>:View {
             Text(subtitle).font(.title3.weight(.semibold))
             content
         }.padding(20).frame(maxWidth:.infinity,alignment:.leading).background(scheme == .dark ? Color(red:20.0/255,green:33.0/255,blue:53.0/255):Color.white,in:RoundedRectangle(cornerRadius:24))
-        .overlay(RoundedRectangle(cornerRadius:24).strokeBorder(.primary.opacity(0.10),lineWidth:1))
+        .overlay(RoundedRectangle(cornerRadius:24).strokeBorder(LinearGradient(colors:[glacial.opacity(scheme == .dark ? 0.32:0.13),.primary.opacity(0.08),ember.opacity(scheme == .dark ? 0.22:0.08)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1))
+        .shadow(color:.black.opacity(scheme == .dark ? 0.15:0.05),radius:10,x:0,y:4)
     }
 }

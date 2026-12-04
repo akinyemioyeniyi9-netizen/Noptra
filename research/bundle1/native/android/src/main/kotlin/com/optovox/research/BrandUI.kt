@@ -153,3 +153,28 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
         content()
     }
 }
+
+@Composable internal fun PrismNavIcon(index:Int) {
+    val color=LocalContentColor.current
+    Canvas(Modifier.size(24.dp)) {
+        val u=size.width/24f
+        fun p(x:Float,y:Float)=Offset(x*u,y*u)
+        when(index) {
+            0 -> { drawCircle(color,8*u,p(12f,12f),style=Stroke(1.6f*u));drawCircle(color,2.5f*u,p(12f,12f));drawLine(color,p(12f,2f),p(12f,5f),1.6f*u);drawLine(color,p(12f,19f),p(12f,22f),1.6f*u) }
+            1 -> { drawRoundRect(color,p(4f,3f),Size(16*u,18*u),cornerRadius=androidx.compose.ui.geometry.CornerRadius(3*u),style=Stroke(1.6f*u));for(y in listOf(8f,12f,16f))drawLine(color,p(8f,y),p(16f,y),1.5f*u) }
+            else -> { drawCircle(color,9*u,p(12f,12f),style=Stroke(1.6f*u));drawCircle(color,1.2f*u,p(12f,7f));drawLine(color,p(12f,10f),p(12f,17f),1.8f*u) }
+        }
+    }
+}
+@Composable internal fun JournalHero(count:Int,frozen:Boolean,modifier:Modifier=Modifier) {
+    val shape=RoundedCornerShape(26.dp)
+    Box(modifier.fillMaxWidth().clip(shape).background(Midnight).border(1.dp,Brush.linearGradient(listOf(Glacial.copy(alpha=.5f),Color.Transparent,Ember.copy(alpha=.3f))),shape)){
+        OpticalDepth(Modifier.matchParentSize(),frozen)
+        Column(Modifier.fillMaxWidth().padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Text("OPTOVOX / ARCHIVE",color=Glacial,fontSize=12.sp,letterSpacing=2.sp)
+            PrismMark(Modifier.size(66.dp))
+            Text("Research journal",color=Color.White,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+            Text("$count local observations",color=Color(0xFFBFCFE7))
+        }
+    }
+}

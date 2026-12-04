@@ -17,13 +17,17 @@ struct RootView: View {
     @State private var tab = 0
     var body: some View {
         Group {
-            if intro && !reduced {
+            if intro && !reduced && !ProcessInfo.processInfo.isLowPowerModeEnabled {
                 PrismLaunch { withAnimation(.easeInOut(duration:0.38)) {intro=false} }.transition(.opacity)
             } else {
-                TabView(selection:$tab) {
+                TabView(selection:Binding(get:{tab},set:{next in if next != tab {lab.stop("Left laboratory");tab=next}})) {
                     NavigationStack { LabView(lab:lab) }.tabItem { Label("Laboratory",systemImage:"lightbulb") }.tag(0)
                     NavigationStack { RecordsView(lab:lab) }.tabItem { Label("Records",systemImage:"list.bullet.rectangle") }.tag(1)
                     NavigationStack { AboutView() }.tabItem { Label("About",systemImage:"info.circle") }.tag(2)
+                }.safeAreaInset(edge:.bottom,spacing:0) {
+                    if lab.engaged {
+                        Button { lab.stop("Manual stop") } label: { Label("STOP LIGHT",systemImage:"stop.fill").font(.headline).frame(maxWidth:.infinity,minHeight:48) }.buttonStyle(.borderedProminent).tint(.red).padding(.horizontal,16).padding(.vertical,8).background(.regularMaterial)
+                    }
                 }
             }
         }
@@ -39,23 +43,29 @@ struct LabView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var note = ""
+    @State private var entered = false
     var accent: Color { scheme == .dark ? optical : Color(red:0,green:101/255,blue:138/255) }
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:20) {
                 InstrumentHero(frozen:reduced || lab.engaged || ProcessInfo.processInfo.isLowPowerModeEnabled)
+                    .scaleEffect(entered || reduced || lab.engaged ? 1 : 0.96)
+                    .opacity(entered || reduced || lab.engaged ? 1 : 0.78)
                 PrismPanel(title:"01 / LIVE STATE",subtitle:"Instrument status") {
                     Text(lab.status).font(.headline).accessibilityLabel("Light state: \(lab.status)")
                 }
-                Text("Steady torch only. Spatial control and projection are not established. Never aim at eyes; use a matte wall, stop if uncomfortable or warm.").font(.body)
-                Toggle("I have prepared a safe setup",isOn:$lab.ack).disabled(lab.engaged)
+                PrismPanel(title:"SAFETY / PREPARE",subtitle:"Safe setup") {
+                    Label("Steady torch only. Spatial control and projection are not established. Never aim at eyes; use a matte wall, stop if uncomfortable or warm.",systemImage:"exclamationmark.shield").font(.body)
+                    Toggle("I have prepared a safe setup",isOn:$lab.ack).disabled(lab.engaged)
+                }
                 PrismPanel(title:"02 / LIGHT CONTROL",subtitle:"Steady illumination") {
                     Text("Requested torch level: \(Int(lab.level*100))%").font(.headline)
                     Slider(value:$lab.level,in:0.05...0.30,step:0.01).disabled(lab.engaged)
                     Text("Set before starting. Level is a request, not measured brightness.").font(.caption).foregroundStyle(.secondary)
-                    HStack {
+                    VStack(spacing:10) {
                         Button("Start steady light") { lab.start() }.buttonStyle(.borderedProminent).tint(accent).disabled(!lab.canStart)
-                        Button("Stop light") { lab.stop("Manual stop") }.buttonStyle(.bordered).tint(.red)
+                            .frame(maxWidth:.infinity,minHeight:44)
+                        Button("Stop light") { lab.stop("Manual stop") }.buttonStyle(.bordered).tint(.red).frame(maxWidth:.infinity,minHeight:44)
                     }.controlSize(.large)
                     Text("15-second maximum · 30-second cooldown · no automatic restart").font(.caption)
                 }
@@ -70,35 +80,62 @@ struct LabView: View {
                 }
             }.padding(20)
         }.background(scheme == .dark ? midnight:Color(red:243.0/255,green:247.0/255,blue:252.0/255)).navigationTitle("Optovox")
-        .onAppear { lab.refresh() }.onDisappear { lab.stop("Left laboratory") }
+        .onAppear { lab.refresh(); if reduced || ProcessInfo.processInfo.isLowPowerModeEnabled {entered=true} else { withAnimation(.easeOut(duration:0.38)) {entered=true} } }.onDisappear { lab.stop("Left laboratory"); entered=false }
     }
 }
 
 struct RecordsView: View {
     @ObservedObject var lab: OpticalLab
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var entered=false
     var body: some View {
-        List {
-            Section { Text("Local user observations, not calibrated measurements.").foregroundStyle(.secondary)
-                if lab.records.isEmpty { ContentUnavailableView("No observations",systemImage:"waveform.path",description:Text("Save an observation in the laboratory to begin your research journal.")) }
-            }
-            ForEach(Array(lab.records.enumerated()),id:\.offset) { _, row in Text(row).textSelection(.enabled) }
-            if !lab.records.isEmpty {
-                ShareLink(item:lab.records.joined(separator:"\n\n")) { Label("Share observations",systemImage:"square.and.arrow.up") }
-                Button("Delete all observations",role:.destructive) { lab.clear() }
-            }
-        }.navigationTitle("Records")
+        ScrollView {
+            VStack(alignment:.leading,spacing:18) {
+                ZStack {
+                    midnight
+                    OpticalDepth(frozen:reduced || lab.engaged || ProcessInfo.processInfo.isLowPowerModeEnabled)
+                    VStack(alignment:.leading,spacing:12) {
+                        Text("OPTOVOX / ARCHIVE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(glacial)
+                        Image(systemName:"waveform.path").font(.system(size:42,weight:.light)).foregroundStyle(glacial).accessibilityHidden(true)
+                        Text("Research journal").font(.largeTitle.bold()).foregroundStyle(.white)
+                        Text("\(lab.records.count) local observations").foregroundStyle(.white.opacity(0.85))
+                    }.frame(maxWidth:.infinity,alignment:.leading).padding(24)
+                }.clipShape(RoundedRectangle(cornerRadius:26)).opacity(entered || reduced ? 1 : 0.78).scaleEffect(entered || reduced ? 1 : 0.97)
+                PrismPanel(title:"LOCAL RECORDS",subtitle:"Observation archive") {
+                    Text("Local user observations, not calibrated measurements.").foregroundStyle(.secondary)
+                    if lab.records.isEmpty { ContentUnavailableView("No observations",systemImage:"waveform.path",description:Text("Save an observation in the laboratory to begin your research journal.")) }
+                    else {
+                        ShareLink(item:lab.records.joined(separator:"\n\n")) { Label("Share observations",systemImage:"square.and.arrow.up") }.buttonStyle(.bordered)
+                        Button("Delete all observations",role:.destructive) { lab.clear() }.buttonStyle(.bordered)
+                    }
+                }
+                ForEach(Array(lab.records.enumerated()),id:\.offset) { n,row in
+                    PrismPanel(title:"RECORD \(lab.records.count-n)",subtitle:"User observation") { Text(row).textSelection(.enabled) }
+                }
+            }.padding(20)
+        }.background(scheme == .dark ? midnight:Color(red:243.0/255,green:247.0/255,blue:252.0/255)).navigationTitle("Records")
+            .onAppear { if reduced {entered=true} else {withAnimation(.easeOut(duration:0.38)){entered=true}} }.onDisappear{entered=false}
     }
 }
 struct AboutView: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:16) {
-                PrismMark().frame(width:160,height:160).frame(maxWidth:.infinity).padding(20).background(graphite,in:RoundedRectangle(cornerRadius:24))
-                PrismWordmark()
-                Text("Beyond the screen").font(.title.bold())
-                Text("Optovox is an optical research platform. This laboratory controls only the documented steady torch. A capability report, screen graphic or observation is not proof of physical image projection.")
-                Text("No account, networking, camera capture or personal content required. Observations are stored locally and shared only by you.")
+            VStack(alignment:.leading,spacing:18) {
+                InstrumentHero(frozen:reduced || ProcessInfo.processInfo.isLowPowerModeEnabled)
+                PrismPanel(title:"IDENTITY",subtitle:"Beyond the screen") {
+                    PrismWordmark()
+                    Text("Six prismatic blades converge around an open aperture, a symbol of the investigation of light.")
+                }
+                PrismPanel(title:"RESEARCH INTEGRITY",subtitle:"What Optovox does") {
+                    Text("Optovox is an optical research platform. This laboratory controls only the documented steady torch. A capability report, screen graphic or observation is not proof of physical image projection.")
+                }
+                PrismPanel(title:"LOCAL BY DESIGN",subtitle:"Privacy") {
+                    Text("No account, networking, camera capture or personal content required. Observations are stored locally and shared only by you.")
+                }
             }.padding(20)
-        }.navigationTitle("About")
+        }.background(scheme == .dark ? midnight:Color(red:243.0/255,green:247.0/255,blue:252.0/255)).navigationTitle("About")
     }
 }
