@@ -1,4 +1,4 @@
-package com.optovox.research
+package com.skime.research
 
 import android.content.Context
 import android.content.pm.PackageManager

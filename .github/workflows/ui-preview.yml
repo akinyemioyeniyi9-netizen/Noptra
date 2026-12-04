@@ -66,7 +66,7 @@ jobs:
             exit 1
           fi
           simctl install "$udid" "$RUNNER_TEMP/SkimeProbe.app"
-          id=com.optovox.research.probe
+          id=com.skime.research.probe
           simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 || true
           container="$(simctl get_app_container "$udid" "$id" data)"
           marker="$container/tmp/skime-ui-ready"
@@ -218,8 +218,8 @@ jobs:
           }
           retry_adb shell input keyevent 82
           retry_adb install -r research/bundle1/native/android/build/outputs/apk/debug/*.apk
-          id=com.optovox.research.probe
-          act="$id/com.optovox.research.MainActivity"
+          id=com.skime.research.probe
+          act="$id/com.skime.research.MainActivity"
           # Recover only an explicitly identified emulator home-process ANR.
           # Do not ignore, close, or suppress a Skime ANR or crash.
           recover_home_anr() {

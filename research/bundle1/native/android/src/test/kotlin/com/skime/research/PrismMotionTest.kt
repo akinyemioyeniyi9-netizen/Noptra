@@ -1,4 +1,4 @@
-package com.optovox.research
+package com.skime.research
 import org.junit.Assert.*
 import org.junit.Test
 class PrismMotionTest {

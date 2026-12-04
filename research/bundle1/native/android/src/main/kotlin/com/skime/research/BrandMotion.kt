@@ -1,4 +1,4 @@
-package com.optovox.research
+package com.skime.research
 object PrismMotion {
     const val DURATION=2600
     fun phase(t:Float,start:Float,span:Float):Float {

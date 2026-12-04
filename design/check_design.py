@@ -30,10 +30,26 @@ assert manifest.find("application").attrib["{http://schemas.android.com/apk/res/
 with (native/"ios/Info.plist").open("rb") as f:
     info=plistlib.load(f)
 assert info["CFBundleDisplayName"]=="Skime" and info["CFBundleExecutable"]=="SkimeProbe"
-for rel in ("android/src/main/kotlin/com/optovox/research/BrandUI.kt","android/src/main/kotlin/com/optovox/research/MainActivity.kt","ios/BrandUI.swift","ios/ProbeApp.swift"):
+assert info["CFBundleIdentifier"]=="com.skime.research.probe"
+config=(native/"android/build.gradle.kts").read_text()
+assert 'namespace = "com.skime.research"' in config
+assert 'applicationId = "com.skime.research.probe"' in config
+for rel in ("android/src/main/kotlin/com/skime/research/BrandUI.kt","android/src/main/kotlin/com/skime/research/MainActivity.kt","ios/BrandUI.swift","ios/ProbeApp.swift"):
     source=(native/rel).read_text()
-    assert "Optovox" not in source and "OPTOVOX" not in source,rel
-for rel in ("android/src/main/kotlin/com/optovox/research/BrandUI.kt","ios/BrandUI.swift"):
+    assert source.strip(),rel
+for rel in ("android/src/main/kotlin/com/skime/research/BrandUI.kt","ios/BrandUI.swift"):
     source=(native/rel).read_text()
     assert '"Ski"' in source and '"me"' in source,rel
 print("Skime public brand consistency checks passed")
+
+# Check every tracked filename and file, including workflow and test sources.
+import subprocess
+root=p.parent
+retired=(("opto"+"vox").encode(), ("lu"+"mit").encode())
+for entry in subprocess.check_output(["git","-C",str(root),"ls-files","-z"]).split(b"\0"):
+    if not entry: continue
+    assert not any(word in entry.lower() for word in retired),entry
+    path=root/entry.decode("utf-8")
+    assert path.is_file(),str(path)
+    assert not any(word in path.read_bytes().lower() for word in retired),str(path)
+print("Complete tracked-tree brand regression check passed")

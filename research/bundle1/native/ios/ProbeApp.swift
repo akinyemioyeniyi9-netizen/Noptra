@@ -34,7 +34,7 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
     @StateObject private var lab = OpticalLab()
-    @AppStorage("lumit.launchSoundEnabled") private var launchSoundEnabled = false
+    @AppStorage("skime.launchSoundEnabled") private var launchSoundEnabled = false
     @State private var launchPlayer: AVAudioPlayer?
     @State private var soundAttempted = false
     @State private var intro = PreviewRoute.tab == nil
@@ -163,7 +163,7 @@ struct RecordsView: View {
     }
 }
 struct AboutView: View {
-    @AppStorage("lumit.launchSoundEnabled") private var launchSoundEnabled = false
+    @AppStorage("skime.launchSoundEnabled") private var launchSoundEnabled = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {

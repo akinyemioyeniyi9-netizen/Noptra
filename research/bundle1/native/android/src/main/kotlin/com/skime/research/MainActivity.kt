@@ -1,4 +1,4 @@
-package com.optovox.research
+package com.skime.research
 
 import android.content.Intent
 import android.os.Bundle
@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var lab: OpticalLab
     private var launchPlayer: android.media.MediaPlayer? = null
     private var soundAttempted = false
-    private val experiencePrefs by lazy { getSharedPreferences("lumit_experience", MODE_PRIVATE) }
+    private val experiencePrefs by lazy { getSharedPreferences("skime_experience", MODE_PRIVATE) }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         lab=OpticalLab(this)

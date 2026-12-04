@@ -1,4 +1,4 @@
-package com.optovox.research
+package com.skime.research
 
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager

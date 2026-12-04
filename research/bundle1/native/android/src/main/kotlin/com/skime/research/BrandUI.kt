@@ -1,4 +1,4 @@
-package com.optovox.research
+package com.skime.research
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*

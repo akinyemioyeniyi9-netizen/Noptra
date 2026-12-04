@@ -5,7 +5,7 @@
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleDisplayName</key><string>Skime</string>
   <key>CFBundleExecutable</key><string>SkimeProbe</string>
-  <key>CFBundleIdentifier</key><string>com.optovox.research.probe</string>
+  <key>CFBundleIdentifier</key><string>com.skime.research.probe</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>SkimeProbe</string>
   <key>CFBundlePackageType</key><string>APPL</string>

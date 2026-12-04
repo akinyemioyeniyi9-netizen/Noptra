@@ -7,10 +7,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
 }
 android {
-    namespace = "com.optovox.research"
+    namespace = "com.skime.research"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.optovox.research.probe"
+        applicationId = "com.skime.research.probe"
         minSdk = 26
         targetSdk = 35
         versionCode = 3

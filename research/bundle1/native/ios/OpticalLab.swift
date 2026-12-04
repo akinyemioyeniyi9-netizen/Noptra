@@ -17,7 +17,7 @@ import Combine
     private var deadline: TimeInterval = 0
     private var cooldownUntil: TimeInterval = 0
     private var lastSetting = "No activation recorded"
-    private let key = "optovox.observations.v1"
+    private let key = "skime.observations.v1"
     init() { records = UserDefaults.standard.stringArray(forKey:key) ?? [] }
     var canStart: Bool { available && ack && !engaged && !cooling && ProcessInfo.processInfo.thermalState == .nominal }
     func refresh() {
