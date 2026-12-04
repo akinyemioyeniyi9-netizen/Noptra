@@ -231,11 +231,12 @@ internal class StudioLibrary(context:Context) {
                 save(settings,MediaKind.PHOTO);save(settings,MediaKind.PHOTO,items.first{it.name==names[3]})
             }
             save(settings,target.kind,target)
+            auditPlaybackAdvanced=false;auditAudioSignal=false
             select(target);previewOnly()
-            kotlinx.coroutines.withTimeout(20_000){while(selected?.id!=target.id||!isPreviewed(target))kotlinx.coroutines.delay(100)}
+            check(kotlinx.coroutines.withTimeoutOrNull(20_000){while(selected?.id!=target.id||!isPreviewed(target))kotlinx.coroutines.delay(100);true}==true){"Preview readiness timeout: "+route}
             if(route=="video"||(route.startsWith("audio-")&&route!="audio-eq")){
                 playing=true
-                kotlinx.coroutines.withTimeout(15_000){while(!auditPlaybackAdvanced||(route!="video"&&!auditAudioSignal))kotlinx.coroutines.delay(100)}
+                check(kotlinx.coroutines.withTimeoutOrNull(15_000){while(!auditPlaybackAdvanced||(route!="video"&&!auditAudioSignal))kotlinx.coroutines.delay(100);true}==true){"Playback evidence timeout: "+route+" advanced="+auditPlaybackAdvanced+" signal="+auditAudioSignal+" playing="+playing}
             }
             if(route.startsWith("transition-")){
                 playing=true

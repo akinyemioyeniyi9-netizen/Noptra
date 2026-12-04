@@ -237,6 +237,9 @@ internal sealed interface StudioSnapshot{
     val fixture=auditFixtureRoute(LocalContext.current)
     val p=library.preferences(item)
     var player by remember(file){mutableStateOf<MediaPlayer?>(null)}
+    var videoHolder by remember(file){mutableStateOf<android.view.SurfaceHolder?>(null)}
+    var videoRendered by remember(file){mutableStateOf(false)}
+    var appliedSpeed by remember(file){mutableFloatStateOf(1f)}
     var equalizer by remember(file){mutableStateOf<Equalizer?>(null)}
     var eqAvailable by remember(file){mutableStateOf(false)}
     var ready by remember(file){mutableStateOf(false)}
@@ -275,11 +278,21 @@ internal sealed interface StudioSnapshot{
             data?.let{mediaTitle=it.first;artist=it.second;artwork=it.third}
         }
     }
-    DisposableEffect(file){
+    DisposableEffect(file,videoHolder){
+        // A video-only source must have a live output surface before native preparation.
+        // Bind it once per surface lifetime, not on each Compose recomposition.
+        val holder=videoHolder
+        if(!audio&&(holder==null||!holder.surface.isValid)){
+            onDispose{}
+        }else{
         val mp=MediaPlayer()
+        ready=false;error=false;videoRendered=false;appliedSpeed=1f
         try{
             mp.setDataSource(file.path)
+            if(!audio)mp.setDisplay(holder)
             mp.setOnPreparedListener{
+                if(player!==it)return@setOnPreparedListener
+                if(fixture!=null)android.util.Log.i("SkimeAudit","Media prepared: "+item.kind+" duration="+it.duration)
                 if(audio){
                     equalizer=runCatching{if(it.audioSessionId>0)Equalizer(0,it.audioSessionId)else null}.getOrNull()
                     eqAvailable=equalizer!=null
@@ -287,10 +300,22 @@ internal sealed interface StudioSnapshot{
                 ready=true;length=it.duration.coerceAtLeast(0).toFloat();library.markPreviewed(item)
             }
             mp.setOnCompletionListener{if(library.selected?.id==item.id){library.advance(1,true);if(!library.playing)runCatching{it.seekTo(0)}}}
-            mp.setOnErrorListener{_,_,_->ready=false;error=true;library.playing=false;library.previewFailed(item);true}
+            mp.setOnInfoListener{source,what,_->
+                if(source===player&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
+                    videoRendered=true
+                    if(fixture!=null)android.util.Log.i("SkimeAudit","Video first frame rendered")
+                }
+                false
+            }
+            mp.setOnErrorListener{source,what,extra->
+                if(fixture!=null)android.util.Log.e("SkimeAudit","Media decoder error "+what+"/"+extra)
+                if(source===player){ready=false;error=true;library.playing=false;library.previewFailed(item)}
+                true
+            }
             player=mp;mp.prepareAsync()
-        }catch(e:Exception){error=true;library.playing=false;library.previewFailed(item)}
-        onDispose{runCatching{equalizer?.release()};equalizer=null;runCatching{mp.release()};player=null}
+        }catch(e:Exception){if(fixture!=null)android.util.Log.e("SkimeAudit","Media preparation failed",e);error=true;library.playing=false;library.previewFailed(item)}
+        onDispose{runCatching{equalizer?.release()};equalizer=null;runCatching{mp.release()};if(player===mp)player=null;ready=false}
+        }
     }
     LaunchedEffect(ready,library.playing,library.automaticPreparing,foreground,p.speed,volume,muted,p.equalizer){
         val mp=player
@@ -320,9 +345,21 @@ internal sealed interface StudioSnapshot{
                 val reserve=if(applied)Math.pow(10.0,AudioEqualizerPolicy.headroom(bands)/20.0).toFloat() else 1f
                 val gain=if(muted)0f else volume*reserve
                 mp.setVolume(gain,gain)
-                if(library.playing&&!library.automaticPreparing&&foreground){mp.playbackParams=mp.playbackParams.setSpeed(p.speed);mp.start()}else if(mp.isPlaying)mp.pause()
-            }.onFailure{ready=false;error=true;library.playing=false;library.previewFailed(item)}
-            while(true){position=runCatching{mp.currentPosition.toFloat()}.getOrDefault(0f);if(fixture!=null&&position>250&&library.selected?.id==item.id)library.auditPlaybackAdvanced=true;delay(150)}
+                if(library.playing&&!library.automaticPreparing&&foreground){
+                    if(!mp.isPlaying)mp.start()
+                    // Do not reconfigure the native playback clock for normal-speed media.
+                    if(appliedSpeed!=p.speed){mp.playbackParams=mp.playbackParams.setSpeed(p.speed);appliedSpeed=p.speed}
+                    if(fixture!=null)android.util.Log.i("SkimeAudit","Media start: "+item.kind+" speed="+p.speed)
+                }else if(mp.isPlaying)mp.pause()
+            }.onFailure{if(fixture!=null)android.util.Log.e("SkimeAudit","Media playback failed",it);ready=false;error=true;library.playing=false;library.previewFailed(item)}
+            while(true){
+                position=runCatching{mp.currentPosition.toFloat()}.getOrDefault(0f)
+                if(fixture!=null&&position>250&&(audio||videoRendered)&&library.selected?.id==item.id&&!library.auditPlaybackAdvanced){
+                    library.auditPlaybackAdvanced=true
+                    android.util.Log.i("SkimeAudit","Media playback advanced: "+position.toInt()+"ms")
+                }
+                delay(150)
+            }
         }
     }
     fun seek(value:Float){if(ready){position=value.coerceIn(0f,length);runCatching{player?.seekTo(position.toInt())}}}
@@ -365,14 +402,13 @@ internal sealed interface StudioSnapshot{
         }
         LaunchedEffect(controls,fullScreen,p.autoHide,library.playing,settings){if(controls&&fullScreen&&p.autoHide&&library.playing&&!settings){delay(5000);controls=false}}
     }else{
-        val currentPlayer by rememberUpdatedState(player)
         AndroidView(factory={ctx->SurfaceView(ctx).apply{
             holder.addCallback(object:android.view.SurfaceHolder.Callback{
-                override fun surfaceCreated(holder:android.view.SurfaceHolder){runCatching{currentPlayer?.setDisplay(holder)}}
+                override fun surfaceCreated(holder:android.view.SurfaceHolder){videoHolder=holder}
                 override fun surfaceChanged(holder:android.view.SurfaceHolder,format:Int,width:Int,height:Int){}
-                override fun surfaceDestroyed(holder:android.view.SurfaceHolder){runCatching{currentPlayer?.setDisplay(null)}}
+                override fun surfaceDestroyed(holder:android.view.SurfaceHolder){if(videoHolder===holder)videoHolder=null}
             })
-        }},update={view->if(view.holder.surface.isValid)runCatching{player?.setDisplay(view.holder)}},modifier=Modifier.fillMaxWidth().height(if(fullScreen)420.dp else 220.dp))
+        }},modifier=Modifier.fillMaxWidth().height(if(fullScreen)420.dp else 220.dp))
         transport()
     }
     if(settings)PlaybackPreferencesSheet(library,item.kind,item,equalizerOnly=equalizerOnly){settings=false}
