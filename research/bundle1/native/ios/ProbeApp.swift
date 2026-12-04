@@ -76,7 +76,7 @@ struct RootView: View {
                             } label:{
                                 VStack(spacing:4){
                                     Image(systemName:["play.rectangle","photo.on.rectangle","gearshape"][n]).font(.title3)
-                                    Text(["Projector","Library","Settings"][n]).font(.caption).lineLimit(1).minimumScaleFactor(0.75)
+                                    Text(["Projector","Library","Settings"][n]).font(.caption).lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal,4)
                                 }.frame(maxWidth:.infinity,minHeight:52).foregroundStyle(tab==n ? (scheme == .dark ? glacial : Color(red:0,green:0.39,blue:0.54)) : Color.primary)
                             }.buttonStyle(.plain).accessibilityAddTraits(tab==n ? .isSelected : [])
                         }
@@ -141,7 +141,7 @@ struct LabView: View {
                 }
                 PrismPanel(title:"03 / OBSERVATION",subtitle:"Observations") {
                 Stepper("Distance: \(lab.distance) cm",value:$lab.distance,in:5...50).disabled(lab.engaged)
-                TextField("Describe observed pattern",text:$note,axis:.vertical).lineLimit(3...5).disabled(lab.engaged)
+                TextField("Describe observed pattern",text:$note,prompt:Text("Enter a note").foregroundStyle(.secondary),axis:.vertical).lineLimit(3...5).padding(10).background(.regularMaterial,in:RoundedRectangle(cornerRadius:10)).disabled(lab.engaged)
                 Button("Save observation") { lab.save(note); note="" }.buttonStyle(.bordered).disabled(lab.engaged || note.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
                 }
                 PrismPanel(title:"04 / DEVICE",subtitle:"Available capabilities") {
@@ -168,7 +168,7 @@ struct RecordsView: View {
                     VStack(alignment:.leading,spacing:12) {
                         Text("SKIME / NOTES").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(glacial)
                         Image(systemName:"waveform.path").font(.system(size:42,weight:.light)).foregroundStyle(glacial).accessibilityHidden(true)
-                        Text("Research journal").font(.largeTitle.bold()).foregroundStyle(.white)
+                        Text("Device observations").font(.largeTitle.bold()).foregroundStyle(.white)
                         Text("\(lab.records.count) local observations").foregroundStyle(.white.opacity(0.85))
                     }.frame(maxWidth:.infinity,alignment:.leading).padding(24)
                 }.clipShape(RoundedRectangle(cornerRadius:26)).opacity(entered || reduced ? 1 : 0.78).scaleEffect(entered || reduced ? 1 : 0.97)
@@ -197,15 +197,16 @@ struct AboutView: View {
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
-                InstrumentHero(frozen:reduced || ProcessInfo.processInfo.isLowPowerModeEnabled)
                 PrismPanel(title:"IDENTITY",subtitle:"Beyond the screen") {
                     PrismWordmark()
                     Text("Inspired by the Scots word skime, a gleam or flash of light. Six prismatic blades converge around an open aperture.")
                 }
                 PrismPanel(title:"OUTPUT",subtitle:"Device capability") {
                     Text("On-device media preview is available. Physical image projection is not established on this phone.")
-                    Button("Device checks",action:openChecks).buttonStyle(.bordered)
-                    Button("Device observations",action:openNotes).buttonStyle(.bordered)
+                    DisclosureGroup("Advanced diagnostics") {
+                        Button("Device checks",action:openChecks).buttonStyle(.bordered)
+                        Button("Device observations",action:openNotes).buttonStyle(.bordered)
+                    }
                 }
                 PrismPanel(title:"EXPERIENCE",subtitle:"Launch sound") {
                     Toggle("Signature launch sound",isOn:$launchSoundEnabled)
