@@ -1,7 +1,7 @@
 name: Bundle 1 integrated research and runtime verification
 on:
   push:
-    branches: ['diag/a-baseline']
+    branches: ['diag/c-swangle']
 permissions:
   contents: read
 concurrency:
@@ -128,7 +128,7 @@ jobs:
             local attempt="$1" deadline
             local -a reset=()
             if [[ "$attempt" == 2 ]]; then reset=(-wipe-data); fi
-            nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader -feature -Vulkan -memory 3072 "${reset[@]}" > "$out/emulator.log" 2>&1 </dev/null &
+            nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swangle -feature -Vulkan -memory 3072 "${reset[@]}" > "$out/emulator.log" 2>&1 </dev/null &
             emulator_pid=$!
             deadline=$((SECONDS+240))
             while (( SECONDS < deadline )); do
