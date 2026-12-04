@@ -127,10 +127,11 @@ struct StudioImport: Transferable {
     }
     func remove(_ item:StudioItem) {
         do {
+            guard let index=items.firstIndex(of:item) else{return}
             try persist(items.filter{$0.id != item.id})
-            if selected?.id==item.id { playing=false;selected=items.first;restart+=1 }
+            if selected?.id==item.id { playing=false;selected=items.isEmpty ? nil:items[min(index,items.count-1)];restart+=1 }
             reset(item)
-            if item.kind != .youtube,let file=url(item) { try? FileManager.default.removeItem(at:file) }
+            if item.kind != .youtube,let file=url(item),FileManager.default.fileExists(atPath:file.path) {try FileManager.default.removeItem(at:file)}
         } catch { message=error.localizedDescription }
     }
 }
@@ -287,12 +288,7 @@ struct StudioLibraryScreen:View {
         ScrollView {
             VStack(alignment:.leading,spacing:14){
                 if library.items.isEmpty {ContentUnavailableView("Your library is empty",systemImage:"photo.on.rectangle",description:Text("Import photos, videos, audio, documents or YouTube links in Projector.")).frame(maxWidth:.infinity)}
-                ForEach(library.items){item in
-                    PrismPanel(title:item.kind.rawValue.uppercased(),subtitle:item.name){
-                        Button("Open preview"){library.select(item);open()}.buttonStyle(.borderedProminent)
-                        Button("Remove",role:.destructive){library.remove(item)}.buttonStyle(.bordered)
-                    }
-                }
+                QueueList(library:library,onOpen:open)
                 if !library.message.isEmpty {Text(library.message)}
             }.padding(16)
         }

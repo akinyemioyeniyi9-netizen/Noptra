@@ -75,25 +75,57 @@ struct GlobalPlaybackSettings:View{
 }
 struct QueueList:View{
     @ObservedObject var library:StudioLibrary
+    var onOpen:(()->Void)?=nil
+    @State private var removal:StudioItem?
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var editTick=0
     var body:some View{
-        VStack(spacing:8){
+        VStack(alignment:.leading,spacing:8){
+            if !library.items.isEmpty{
+                HStack{
+                    Text("\(library.items.count) \(library.items.count == 1 ? "item":"items")").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Text("Playback order").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             ForEach(Array(library.items.enumerated()),id:\.element.id){index,item in
-                HStack(spacing:10){
-                    Button{library.select(item)}label:{
-                        HStack{
+                VStack(alignment:.leading,spacing:4){
+                    Button{
+                        library.select(item);onOpen?()
+                    }label:{
+                        HStack(spacing:10){
                             Text(String(format:"%02d",index+1)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            VStack(alignment:.leading,spacing:4){Text(item.name).font(.subheadline.weight(.medium)).lineLimit(2);Text(library.selected?.id == item.id ? "Selected":item.kind.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)}
+                            Image(systemName:item.kind == .photo ? "photo":item.kind == .audio ? "waveform":item.kind == .document ? "doc.text":"play.rectangle").font(.title3).foregroundStyle(.tint).accessibilityHidden(true)
+                            VStack(alignment:.leading,spacing:4){
+                                Text(item.name).font(.subheadline.weight(.medium)).fixedSize(horizontal:false,vertical:true)
+                                Text(library.selected?.id == item.id ? "Selected":item.kind.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)
+                            }
                             Spacer(minLength:0)
+                            Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
                         }.frame(minHeight:44)
                     }.buttonStyle(.plain)
-                    Menu{
-                        Button("Move earlier",systemImage:"arrow.up"){library.move(item,-1)}.disabled(index==0)
-                        Button("Move later",systemImage:"arrow.down"){library.move(item,1)}.disabled(index+1==library.items.count)
-                        Button("Remove",systemImage:"trash",role:.destructive){library.remove(item)}
-                    }label:{Image(systemName:"ellipsis").frame(width:44,height:44)}.accessibilityLabel("Queue options for \(item.name)")
-                }.padding(.horizontal,10).background(.thinMaterial,in:RoundedRectangle(cornerRadius:12))
+                    .accessibilityLabel("\(item.name), position \(index+1) of \(library.items.count)")
+                    .accessibilityAddTraits(library.selected?.id == item.id ? .isSelected:[])
+                    Divider()
+                    HStack(spacing:8){
+                        Button{library.move(item,-1);editTick+=1}label:{Label("Up",systemImage:"arrow.up").frame(minWidth:44,minHeight:44)}
+                            .disabled(index==0).accessibilityLabel("Move \(item.name) up")
+                        Button{library.move(item,1);editTick+=1}label:{Label("Down",systemImage:"arrow.down").frame(minWidth:44,minHeight:44)}
+                            .disabled(index+1==library.items.count).accessibilityLabel("Move \(item.name) down")
+                        Spacer(minLength:0)
+                        Button(role:.destructive){removal=item}label:{Image(systemName:"trash").frame(width:44,height:44)}
+                            .accessibilityLabel("Remove \(item.name)")
+                    }.font(.subheadline).buttonStyle(.plain)
+                }.padding(.horizontal,12).padding(.vertical,4)
+                    .background(.thinMaterial,in:RoundedRectangle(cornerRadius:14))
+                    .overlay(RoundedRectangle(cornerRadius:14).strokeBorder(.primary.opacity(0.12)))
             }
-        }
+        }.animation(reduced ? nil:.spring(response:0.32,dampingFraction:0.86),value:library.items.map(\.id))
+        .sensoryFeedback(.selection,trigger:editTick)
+        .confirmationDialog("Remove from Skime?",isPresented:Binding(get:{removal != nil},set:{if !$0{removal=nil}}),titleVisibility:.visible,presenting:removal){item in
+            Button("Remove",role:.destructive){library.remove(item);removal=nil}
+            Button("Cancel",role:.cancel){removal=nil}
+        }message:{item in Text("Remove \(item.name) from the queue and library. Your original file is not deleted.")}
     }
 }
 struct ImagePresentation:View{
@@ -132,7 +164,7 @@ struct ImagePresentation:View{
                 Spacer()
                 Button{rotation=(rotation+90).truncatingRemainder(dividingBy:360)}label:{Label("Rotate",systemImage:"rotate.right")}
                 Spacer()
-                Button{zoom=1;rotation=0;offset=.zero;savedOffset=.zero}label:{Text("Reset")}
+                Button{zoom=1;rotation=0;offset = .zero;savedOffset = .zero}label:{Text("Reset")}
             }.font(.caption).buttonStyle(.bordered)
         }.task(id:url){
             if let source=CGImageSourceCreateWithURL(url as CFURL,nil),let img=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:2000] as CFDictionary){image=UIImage(cgImage:img)}

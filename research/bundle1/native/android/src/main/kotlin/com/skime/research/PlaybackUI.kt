@@ -21,6 +21,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -79,24 +82,36 @@ import java.io.File
     }
     kind?.let{PlaybackPreferencesSheet(library,it,close={kind=null})}
 }
-@Composable internal fun QueueList(library:StudioLibrary){
+@Composable internal fun QueueList(library:StudioLibrary,onOpen:(()->Unit)?=null){
+    var removal by remember{mutableStateOf<StudioItem?>(null)}
+    if(library.items.isNotEmpty())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+        Text(library.items.size.toString()+if(library.items.size==1)" item" else " items",style=MaterialTheme.typography.bodySmall)
+        Text("Playback order",style=MaterialTheme.typography.bodySmall)
+    }
     library.items.forEachIndexed{i,item->
         key(item.id){
-            var menu by remember{mutableStateOf(false)}
-            Surface(shape=RoundedCornerShape(12.dp),tonalElevation=1.dp,modifier=Modifier.fillMaxWidth()){
-                Row(Modifier.padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-                    TextButton(onClick={library.select(item)},modifier=Modifier.weight(1f)){
+            Surface(shape=RoundedCornerShape(14.dp),tonalElevation=1.dp,modifier=Modifier.fillMaxWidth()){
+                Column(Modifier.padding(horizontal=12.dp,vertical=4.dp)){
+                    TextButton(onClick={library.select(item);onOpen?.invoke()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription=item.name+", position "+(i+1)+" of "+library.items.size;selected=library.selected?.id==item.id}){
                         Text(String.format(java.util.Locale.ROOT,"%02d",i+1));Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)){Text(item.name);Text(if(library.selected?.id==item.id)"Selected" else item.kind.name.lowercase(),style=MaterialTheme.typography.bodySmall)}
+                        Text("›")
                     }
-                    Box{TextButton(onClick={menu=true}){Text("⋯")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
-                        DropdownMenuItem(text={Text("Move earlier")},enabled=i>0,onClick={library.move(item,-1);menu=false})
-                        DropdownMenuItem(text={Text("Move later")},enabled=i+1<library.items.size,onClick={library.move(item,1);menu=false})
-                        DropdownMenuItem(text={Text("Remove")},onClick={library.remove(item);menu=false})
-                    }}
+                    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        TextButton(onClick={library.move(item,-1)},enabled=i>0,modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription="Move "+item.name+" up"}){Text("↑ Up")}
+                        TextButton(onClick={library.move(item,1)},enabled=i+1<library.items.size,modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription="Move "+item.name+" down"}){Text("↓ Down")}
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick={removal=item},modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription="Remove "+item.name}){Text("Remove",color=MaterialTheme.colorScheme.error)}
+                    }
                 }
             }
         }
+    }
+    removal?.let{item->
+        AlertDialog(onDismissRequest={removal=null},title={Text("Remove from Skime?")},text={Text("Remove "+item.name+" from the queue and library. Your original file is not deleted.")},
+            confirmButton={TextButton(onClick={library.remove(item);removal=null}){Text("Remove",color=MaterialTheme.colorScheme.error)}},
+            dismissButton={TextButton(onClick={removal=null}){Text("Cancel")}})
     }
 }
 @Composable internal fun ImagePresentation(file:File,item:StudioItem,library:StudioLibrary,foreground:Boolean,fullScreen:Boolean,reduced:Boolean){

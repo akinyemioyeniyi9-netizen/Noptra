@@ -162,7 +162,7 @@ internal class StudioLibrary(context:Context) {
         persist(items+item);if(selected==null)updateQueueSelection(item);message=""
     }
     fun remove(item:StudioItem){
-        try{persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;updateQueueSelection(items.firstOrNull())};reset(item);file(item)?.delete()}catch(e:Exception){message=e.message.orEmpty()}
+        try{val index=items.indexOf(item);if(index<0)return;persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;updateQueueSelection(items.getOrNull(index.coerceAtMost(items.lastIndex)))};reset(item);file(item)?.let{if(it.exists()&&!it.delete())message="Removed from queue; local copy cleanup failed"}}catch(e:Exception){message=e.message.orEmpty()}
     }
 }
 
@@ -277,11 +277,6 @@ internal class StudioLibrary(context:Context) {
 }
 @Composable internal fun StudioLibraryScreen(library:StudioLibrary,open:()->Unit){
     if(library.items.isEmpty())PrismPanel("LIBRARY","Your library is empty"){Text("Import photos, videos, audio, documents or YouTube links in Projector.")}
-    library.items.forEach{item->
-        PrismPanel(item.kind.name,item.name){
-            Button(onClick={library.select(item);open()}){Text("Open preview")}
-            OutlinedButton(onClick={library.remove(item)}){Text("Remove")}
-        }
-    }
+    QueueList(library,onOpen=open)
     if(library.message.isNotEmpty())Text(library.message)
 }
