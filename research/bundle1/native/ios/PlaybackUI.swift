@@ -80,7 +80,7 @@ struct NextPresentationChoice:View{
             if let item=library.pendingNext{
                 Text("Present this next?").font(.headline)
                 Text(item.name).font(.subheadline)
-                Text("Preview is ready independently. Confirm to use this item for the next on-device presentation, without moving it in the queue. Physical projection is unavailable.").font(.caption).foregroundStyle(.secondary)
+                Text("Your preview opens independently. Confirm to use this item for the next on-device presentation, without moving it in the queue. Physical projection is unavailable.").font(.caption).foregroundStyle(.secondary)
                 Button{library.confirmNext()}label:{Label("Yes, present next",systemImage:"checkmark.circle").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent)
                 Button("Preview only"){library.previewOnly()}.frame(minHeight:44)
             }

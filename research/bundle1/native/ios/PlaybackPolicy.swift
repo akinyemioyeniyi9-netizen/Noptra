@@ -11,6 +11,11 @@ enum PlaybackPolicy {
     static func insertionIndex(groups:[String],incoming:String)->Int {
         groups.lastIndex(of:incoming).map{$0+1} ?? groups.count
     }
+    static func presentationStart<ID:Equatable>(ids:[ID],confirmed:ID?,cursor:ID?)->Int? {
+        if let confirmed=confirmed,let index=ids.firstIndex(of:confirmed){return index}
+        if let cursor=cursor,let index=ids.firstIndex(of:cursor){return index}
+        return ids.isEmpty ? nil:0
+    }
     static func nextIndex(count:Int,current:Int,direction:Int,repeatMode:String,automatic:Bool)->Int? {
         guard count>0,current>=0,current<count else{return nil}
         if automatic && repeatMode=="One"{return current}

@@ -29,6 +29,15 @@ class PlaybackPolicyTest {
   assertEquals(3,PlaybackPolicy.insertionIndex(listOf("photo","audio","photo","video"),"photo"))
   assertEquals(2,PlaybackPolicy.insertionIndex(listOf("photo","audio"),"document:pdf"))
  }
+ @Test fun confirmedPresentationTarget(){
+  val ordered=listOf("photo","audio","pdf","video")
+  assertEquals(3,PlaybackPolicy.presentationStart(ordered,"video","photo"))
+  assertEquals(0,PlaybackPolicy.presentationStart(ordered,null,"photo"))
+  assertEquals(1,PlaybackPolicy.presentationStart(ordered,"removed","audio"))
+  assertEquals(0,PlaybackPolicy.presentationStart(ordered,null,null))
+  assertEquals(0,PlaybackPolicy.presentationStart(listOf("audio","photo"),null,null))
+  assertNull(PlaybackPolicy.presentationStart(emptyList<String>(),"removed",null))
+ }
  @Test fun durationAndFormats(){
   assertEquals(1.0,PlaybackPolicy.duration(0.0),0.0)
   assertEquals(3600.0,PlaybackPolicy.duration(5000.0),0.0)

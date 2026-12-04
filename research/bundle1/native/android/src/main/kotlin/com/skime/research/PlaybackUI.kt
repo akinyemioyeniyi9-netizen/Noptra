@@ -86,7 +86,7 @@ import java.io.File
     library.pendingNext?.let{item->
         Text("Present this next?",style=MaterialTheme.typography.titleMedium)
         Text(item.name)
-        Text("Preview is ready independently. Confirm to use this item for the next on-device presentation without moving it in the queue. Physical projection is unavailable.",style=MaterialTheme.typography.bodySmall)
+        Text("Your preview opens independently. Confirm to use this item for the next on-device presentation without moving it in the queue. Physical projection is unavailable.",style=MaterialTheme.typography.bodySmall)
         Button(onClick={library.confirmNext()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Yes, present next")}
         TextButton(onClick={library.previewOnly()},modifier=Modifier.heightIn(min=48.dp)){Text("Preview only")}
     }

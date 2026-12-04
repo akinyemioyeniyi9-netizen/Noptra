@@ -61,7 +61,6 @@ struct StudioImport: Transferable {
             defaults=(try? JSONDecoder().decode([String:PlaybackPreferences].self,from:UserDefaults.standard.data(forKey:"skime.playback.defaults") ?? Data())) ?? [:]
             overrides=(try? JSONDecoder().decode([String:PlaybackPreferences].self,from:UserDefaults.standard.data(forKey:"skime.playback.overrides") ?? Data())) ?? [:]
             selected=items.first(where:{$0.id.uuidString==UserDefaults.standard.string(forKey:"skime.queue.selection")}) ?? items.first
-            presentationCursor=items.first
         } catch { message="Library could not be opened: \(error.localizedDescription)" }
     }
     func url(_ item:StudioItem) -> URL? {
@@ -101,13 +100,13 @@ struct StudioImport: Transferable {
         try FileManager.default.copyItem(at:source,to:dest)
         let title=hint == nil ? String(source.lastPathComponent.prefix(120)) : (kind == .photo ? "Photo \(items.count+1)" : "Video \(items.count+1)")
         let item=StudioItem(id:id,name:title,kind:kind,location:name)
-        do { try persist(queueWith(item));if selected == nil {selected=item};if presentationCursor == nil {presentationCursor=item};message="" }
+        do { try persist(queueWith(item));if selected == nil {selected=item};message="" }
         catch { try? FileManager.default.removeItem(at:dest);throw error }
     }
     func addLink(_ text:String) throws {
         guard let url=VideoLinks.youtubeURL(text) else { throw StudioError.invalidLink }
         let item=StudioItem(id:UUID(),name:"YouTube video",kind:.youtube,location:url.absoluteString)
-        try persist(queueWith(item));if selected == nil {selected=item};if presentationCursor == nil {presentationCursor=item};message=""
+        try persist(queueWith(item));if selected == nil {selected=item};message=""
     }
     func preferences(_ item:StudioItem)->PlaybackPreferences {overrides[item.id.uuidString] ?? defaults[item.kind.rawValue] ?? PlaybackPreferences()}
     func global(_ kind:MediaKind)->PlaybackPreferences {defaults[kind.rawValue] ?? PlaybackPreferences()}
@@ -131,8 +130,12 @@ struct StudioImport: Transferable {
     }
     func previewOnly(){pendingNext=nil}
     func cancelNext(){confirmedNext=nil}
+    var presentationTarget:StudioItem?{
+        guard let index=PlaybackPolicy.presentationStart(ids:items.map(\.id),confirmed:confirmedNext?.id,cursor:presentationCursor?.id) else{return nil}
+        return items[index]
+    }
     func beginPresentation(){
-        guard let target=confirmedNext ?? presentationCursor ?? items.first,items.contains(target) else{return}
+        guard let target=presentationTarget else{return}
         playing=false;pendingNext=nil;confirmedNext=nil
         presentationCursor=target;selected=target;restart+=1;presentationActive=true
     }
@@ -241,7 +244,10 @@ struct ProjectorScreen:View {
                     PrismPanel(title:"PREVIEW",subtitle:item.name){
                         if !presenting {StudioPreview(library:library,item:item,url:url).id("\(item.id)-\(library.restart)") }
                         NextPresentationChoice(library:library)
-                        if (library.confirmedNext ?? library.presentationCursor ?? item).kind != .youtube{Button {library.beginPresentation();presenting=library.presentationActive} label:{Label("Full-screen presentation",systemImage:"arrow.up.left.and.arrow.down.right").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent)}
+                        if let target=library.presentationTarget{
+                            Text("Presentation target: \(target.name)").font(.caption).foregroundStyle(.secondary)
+                            Button {library.beginPresentation();presenting=library.presentationActive} label:{Label("Full-screen presentation",systemImage:"arrow.up.left.and.arrow.down.right").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent)
+                        }
                     }.id("preview")
                 }else{
                     HStack(spacing:14){
@@ -298,7 +304,7 @@ struct ProjectorScreen:View {
         .fullScreenCover(isPresented:$presenting,onDismiss:{library.endPresentation()}){
             if let item=library.selected,let url=library.url(item){
                 VStack(spacing:12){
-                    HStack{Text(item.name).font(.headline).lineLimit(2);Spacer();Button("Done"){library.endPresentation();presenting=false}.padding(10)}.padding(.horizontal)
+                    HStack{Text(item.name).font(.headline).lineLimit(2);Spacer();Button("Choose next"){library.endPresentation();presenting=false};Button("Done"){library.endPresentation();presenting=false}.padding(10)}.padding(.horizontal)
                     StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity,maxHeight:.infinity)
                 }.padding(.vertical).background(scheme == .dark ? midnight:Color.white).tint(tint)
             }

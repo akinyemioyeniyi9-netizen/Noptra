@@ -10,6 +10,10 @@ New imports insert immediately after the last queued item of the matching group.
 
 Both native policy tests cover interleaved imports, case-insensitive document extension matching, distinct legacy/modern document extensions, empty queues, new groups and manually split groups. Native runtime validation of import persistence and controls remains required.
 
+## Manual preview and next presentation
+
+Tap any queued item, including a different media category or document extension, to select its preview immediately and bring the preview into view. Supported local audio/video prepare for playback as soon as selected, without forced autoplay. An inline confirmation offers “Yes, present next” or “Preview only”; the preview is independent of the one-time confirmed presentation target. Confirming does not alter persisted queue order. The confirmation can be cleared or replaced; removing a scheduled item invalidates it. Full-screen on-device presentation starts from the confirmed target (otherwise the current presentation cursor or the first saved queue item), consumes that override, and continues in queue order subject to user preferences. Choose next exits the current full-screen on-device presentation to permit selection and preview. Up/down remain available within and across groups. A confirmation is not permission to activate optical emission. Physical wall projection remains unavailable.
+
 ## Document support, not a fidelity guarantee
 Both platforms import PDF, PPT/PPTX/PPS/PPSX, DOC/DOCX, XLS/XLSX, CSV, ODT/ODP/ODS, TXT/RTF/MD into a private local library. Native file providers determine available sources; Skime has no dedicated cloud account integration. Per-file import limit 250 MB. No macros or scripts execute.
 

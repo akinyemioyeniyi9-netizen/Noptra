@@ -12,6 +12,12 @@ internal object PlaybackPolicy {
         val last=groups.lastIndexOf(incoming)
         return if(last<0)groups.size else last+1
     }
+    fun <ID> presentationStart(ids:List<ID>,confirmed:ID?,cursor:ID?):Int? {
+        val next=confirmed?.let{ids.indexOf(it)} ?: -1
+        if(next>=0)return next
+        val current=cursor?.let{ids.indexOf(it)} ?: -1
+        return if(current>=0)current else if(ids.isEmpty())null else 0
+    }
     fun nextIndex(count:Int,current:Int,direction:Int,repeatMode:String,automatic:Boolean):Int? {
         if(count<=0||current !in 0 until count)return null
         if(automatic&&repeatMode=="One")return current

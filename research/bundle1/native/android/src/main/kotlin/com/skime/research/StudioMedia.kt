@@ -60,7 +60,7 @@ internal class StudioLibrary(context:Context) {
     var selected by mutableStateOf(items.firstOrNull{it.id==prefs.getString("selection",null)} ?: items.firstOrNull());private set
     var pendingNext by mutableStateOf<StudioItem?>(null);private set
     var confirmedNext by mutableStateOf<StudioItem?>(null);private set
-    var presentationCursor by mutableStateOf(items.firstOrNull());private set
+    var presentationCursor by mutableStateOf<StudioItem?>(null);private set
     var presentationActive by mutableStateOf(false);private set
     var playing by mutableStateOf(false)
     var restart by mutableIntStateOf(0)
@@ -94,9 +94,10 @@ internal class StudioLibrary(context:Context) {
     fun confirmNext(){confirmedNext=pendingNext?.takeIf{it in items} ?: confirmedNext;pendingNext=null}
     fun previewOnly(){pendingNext=null}
     fun cancelNext(){confirmedNext=null}
+    val presentationTarget:StudioItem?
+        get()=PlaybackPolicy.presentationStart(items.map{it.id},confirmedNext?.id,presentationCursor?.id)?.let{items[it]}
     fun beginPresentation(){
-        val target=confirmedNext ?: presentationCursor ?: items.firstOrNull() ?: return
-        if(target !in items)return
+        val target=presentationTarget ?: return
         playing=false;pendingNext=null;confirmedNext=null
         presentationCursor=target;updateQueueSelection(target);presentationActive=true
     }
@@ -179,12 +180,12 @@ internal class StudioLibrary(context:Context) {
                 StudioItem(id,displayName.take(120).ifBlank{kind.name.lowercase().replaceFirstChar{it.uppercase()}},kind,dest.name)
             }catch(e:Exception){dest.delete();throw e}
         }
-        try { persist(queueWith(item));if(selected==null)updateQueueSelection(item);if(presentationCursor==null)presentationCursor=item;message="" }catch(e:Exception){file(item)?.delete();throw e}
+        try { persist(queueWith(item));if(selected==null)updateQueueSelection(item);message="" }catch(e:Exception){file(item)?.delete();throw e}
     }
     fun addLink(input:String) {
         val url=VideoLinks.canonical(input) ?: error("Enter a valid YouTube video link")
         val item=StudioItem(UUID.randomUUID().toString(),"YouTube video",MediaKind.YOUTUBE,url)
-        persist(queueWith(item));if(selected==null)updateQueueSelection(item);if(presentationCursor==null)presentationCursor=item;message=""
+        persist(queueWith(item));if(selected==null)updateQueueSelection(item);message=""
     }
     fun remove(item:StudioItem){
         try{val index=items.indexOf(item);if(index<0)return;persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;updateQueueSelection(items.getOrNull(index.coerceAtMost(items.lastIndex)))};if(pendingNext?.id==item.id)pendingNext=null;if(confirmedNext?.id==item.id)confirmedNext=null;if(presentationCursor?.id==item.id)presentationCursor=items.getOrNull(index.coerceAtMost(items.lastIndex));reset(item);file(item)?.let{if(it.exists()&&!it.delete())message="Removed from queue; local copy cleanup failed"}}catch(e:Exception){message=e.message.orEmpty()}
@@ -237,7 +238,10 @@ internal class StudioLibrary(context:Context) {
         PrismPanel("PREVIEW",selected.name){
             if(!presenting)SelectedPreview(selected,library,foreground,reduced=reduced)
             NextPresentationChoice(library)
-            if((library.confirmedNext ?: library.presentationCursor ?: selected).kind!=MediaKind.YOUTUBE)Button(onClick={library.beginPresentation();presenting=library.presentationActive},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Full-screen presentation")}
+            library.presentationTarget?.let{target->
+                Text("Presentation target: "+target.name,style=MaterialTheme.typography.bodySmall)
+                Button(onClick={library.beginPresentation();presenting=library.presentationActive},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Full-screen presentation")}
+            }
         }
     }else{
         Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp){
@@ -294,7 +298,7 @@ internal class StudioLibrary(context:Context) {
         Dialog(onDismissRequest={presenting=false;library.endPresentation()},properties=DialogProperties(usePlatformDefaultWidth=false)){
             Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
                 Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);TextButton(onClick={presenting=false;library.endPresentation()}){Text("Done")}}
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);TextButton(onClick={presenting=false;library.endPresentation()}){Text("Choose next")};TextButton(onClick={presenting=false;library.endPresentation()}){Text("Done")}}
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){SelectedPreview(selected,library,foreground,true,reduced)}
                 }
             }
