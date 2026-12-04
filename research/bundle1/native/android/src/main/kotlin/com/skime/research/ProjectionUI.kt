@@ -2,6 +2,7 @@ package com.skime.research
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,7 +44,7 @@ internal fun Modifier.projectionTransform(settings:ProjectionSettings,density:Fl
     Surface(shape=RoundedCornerShape(SkimeTokens.radiusCard),tonalElevation=2.dp,modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text("Projection",style=MaterialTheme.typography.titleLarge)
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 ProjectionMode.values().forEach{mode->
                     FilterChip(selected=settings.mode==mode,onClick={library.updateProjection(settings.withMode(mode))},label={Text(mode.label)},modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription=mode.label+" projection mode"})
                 }

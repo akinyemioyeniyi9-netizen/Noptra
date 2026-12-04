@@ -45,6 +45,10 @@ struct ProjectionSettings:Equatable {
         return ProjectionSettings(mode:mode,mirror:parts[1]=="true",flip:parts[2]=="true",keystoneH:Int(parts[3]) ?? 0,keystoneV:Int(parts[4]) ?? 0,margin:Int(parts[5]) ?? 0).normalized()
     }
 }
+func formatElapsed(_ interval:TimeInterval)->String{
+    let seconds=Int(max(0,interval))
+    return seconds>=3600 ? String(format:"%d:%02d:%02d",seconds/3600,seconds%3600/60,seconds%60):String(format:"%02d:%02d",seconds/60,seconds%60)
+}
 enum VideoLinks {
     static func youtubeURL(_ text:String) -> URL? {
         guard let c=URLComponents(string:text.trimmingCharacters(in:.whitespacesAndNewlines)),

@@ -20,12 +20,19 @@ struct ProjectionCard:View {
     @State private var adjust=false
     @State private var pattern=false
     @StateObject private var output=ExternalOutputMonitor()
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ViewBuilder private var modePicker:some View{
+        let binding=Binding<ProjectionMode>(get:{library.projection.mode},set:{library.updateProjection(library.projection.withMode($0))})
+        if textSize.isAccessibilitySize{
+            Picker("Projection mode",selection:binding){ForEach(ProjectionMode.allCases,id:\.self){Text($0.label).tag($0)}}.pickerStyle(.menu).frame(minHeight:44)
+        }else{
+            Picker("Projection mode",selection:binding){ForEach(ProjectionMode.allCases,id:\.self){Text($0.label).tag($0)}}.pickerStyle(.segmented).frame(minHeight:44)
+        }
+    }
     var body:some View {
         VStack(alignment:.leading,spacing:10){
             Text("Projection").font(.title3.weight(.semibold))
-            Picker("Projection mode",selection:Binding(get:{library.projection.mode},set:{library.updateProjection(library.projection.withMode($0))})){
-                ForEach(ProjectionMode.allCases,id:\.self){Text($0.label).tag($0)}
-            }.pickerStyle(.segmented).frame(minHeight:44)
+            modePicker
             Text(library.projection.mode.summary).font(.subheadline).foregroundStyle(.secondary)
             HStack(spacing:8){
                 VStack(alignment:.leading,spacing:2){
@@ -140,20 +147,21 @@ struct AirPlayPicker:UIViewRepresentable {
     @Published private(set) var startedAt=Date()
     func reset(){blackout=false;pointer=false;pointerAt=nil;startedAt=Date()}
 }
-func formatElapsed(_ interval:TimeInterval)->String{
-    let seconds=Int(max(0,interval))
-    return seconds>=3600 ? String(format:"%d:%02d:%02d",seconds/3600,seconds%3600/60,seconds%60):String(format:"%02d:%02d",seconds/60,seconds%60)
-}
 struct PresenterBar:View {
     @ObservedObject var state:PresenterState
+    private var timer:some View{
+        TimelineView(.periodic(from:state.startedAt,by:1)){context in
+            Text(formatElapsed(context.date.timeIntervalSince(state.startedAt))).font(.headline.monospacedDigit()).accessibilityLabel("Elapsed presentation time")
+        }
+    }
+    @ViewBuilder private var controls:some View{
+        Toggle("Pointer",isOn:$state.pointer).toggleStyle(.button).frame(minHeight:44).onChange(of:state.pointer){_,_ in state.pointerAt=nil}
+        Button("Blackout"){state.blackout=true}.buttonStyle(.bordered).frame(minHeight:44)
+    }
     var body:some View {
-        HStack(spacing:8){
-            TimelineView(.periodic(from:state.startedAt,by:1)){context in
-                Text(formatElapsed(context.date.timeIntervalSince(state.startedAt))).font(.headline.monospacedDigit()).accessibilityLabel("Elapsed presentation time")
-            }
-            Spacer()
-            Toggle("Pointer",isOn:$state.pointer).toggleStyle(.button).frame(minHeight:44).onChange(of:state.pointer){_,_ in state.pointerAt=nil}
-            Button("Blackout"){state.blackout=true}.buttonStyle(.bordered).frame(minHeight:44)
+        ViewThatFits(in:.horizontal){
+            HStack(spacing:8){timer;Spacer();controls}
+            VStack(alignment:.leading,spacing:4){timer;HStack(spacing:8){controls}}
         }.padding(.horizontal)
     }
 }
