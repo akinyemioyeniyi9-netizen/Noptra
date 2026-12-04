@@ -71,7 +71,10 @@ jobs:
           unzip -q /tmp/gradle.zip -d /tmp/optovox-gradle
           /tmp/optovox-gradle/gradle-8.13/bin/gradle -p research/bundle1/native/android --no-daemon assembleDebug
           mkdir -p artifacts
-          cp research/bundle1/native/android/build/outputs/apk/debug/android-debug.apk artifacts/OptovoxProbe-debug.apk
+          shopt -s nullglob
+          apks=(research/bundle1/native/android/build/outputs/apk/debug/*.apk)
+          [[ ${#apks[@]} -eq 1 ]]
+          cp "${apks[0]}" artifacts/OptovoxProbe-debug.apk
           (cd artifacts && sha256sum OptovoxProbe-debug.apk > OptovoxProbe-debug.apk.sha256)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
