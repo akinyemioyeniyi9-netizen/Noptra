@@ -12,8 +12,12 @@ case "$platform" in
 esac
 sdk="$(xcrun --sdk "$platform" --show-sdk-path)"
 tmp="$(mktemp -d)";trap 'rm -rf "$tmp"' EXIT
-archive="$tmp/filament.tgz"
-curl --fail --location --retry 2 --silent --show-error https://github.com/google/filament/releases/download/v1.81.0/filament-v1.81.0-ios.tgz -o "$archive"
+cache="${RUNNER_TEMP:-$tmp}/skime-filament-1.81.0"
+mkdir -p "$cache"
+archive="$cache/filament.tgz"
+if ! test -f "$archive"; then
+  curl --fail --location --retry 2 --silent --show-error https://github.com/google/filament/releases/download/v1.81.0/filament-v1.81.0-ios.tgz -o "$archive"
+fi
 echo "faf99a72eb07b68f095d166f39722f7ebcd3ec5d1748e072f4ea5da9900a8f11  $archive" | shasum -a 256 -c
 tar -xzf "$archive" -C "$tmp"
 header="$(find "$tmp" -path '*/include/filament/Engine.h' -print -quit)"

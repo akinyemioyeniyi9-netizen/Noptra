@@ -84,6 +84,8 @@ internal class StudioLibrary(context:Context) {
     fun expireSleepTimer(){if(sleepDeadline>0&&android.os.SystemClock.elapsedRealtime()>=sleepDeadline){endPresentation();message="Sleep timer ended playback."}}
     var auditPlaybackAdvanced=false
     var auditAudioSignal=false
+    var auditTransitionSource:StudioSnapshot.ImageFrame?=null
+    var auditTransitionStyle:String?=null
     var playing by mutableStateOf(false)
     var restart by mutableIntStateOf(0)
     private var defaults by mutableStateOf(readPreferences("playback_defaults"))
@@ -232,6 +234,7 @@ internal class StudioLibrary(context:Context) {
             }
             save(settings,target.kind,target)
             auditPlaybackAdvanced=false;auditAudioSignal=false
+            auditTransitionSource=null;auditTransitionStyle=null
             select(target);previewOnly()
             check(kotlinx.coroutines.withTimeoutOrNull(20_000){while(selected?.id!=target.id||!isPreviewed(target))kotlinx.coroutines.delay(100);true}==true){"Preview readiness timeout: "+route}
             if(route=="video"||(route.startsWith("audio-")&&route!="audio-eq")){
@@ -239,9 +242,13 @@ internal class StudioLibrary(context:Context) {
                 check(kotlinx.coroutines.withTimeoutOrNull(15_000){while(!auditPlaybackAdvanced||(route!="video"&&!auditAudioSignal))kotlinx.coroutines.delay(100);true}==true){"Playback evidence timeout: "+route+" advanced="+auditPlaybackAdvanced+" signal="+auditAudioSignal+" playing="+playing}
             }
             if(route.startsWith("transition-")){
+                check(auditTransitionSource!=null){"Missing decoded outgoing image: "+route}
                 playing=true
                 val next=items.first{it.name==names[3]}
-                kotlinx.coroutines.withTimeout(15_000){while(selected?.id!=next.id||!isPreviewed(next)||automaticPreparing)kotlinx.coroutines.delay(100)}
+                check(kotlinx.coroutines.withTimeoutOrNull(15_000){
+                    while(selected?.id!=next.id||!isPreviewed(next)||automaticPreparing||auditTransitionStyle!=settings.transition)kotlinx.coroutines.delay(100)
+                    true
+                }==true){"Transition midpoint not verified: "+route+" actual="+auditTransitionStyle}
                 playing=false
             }
             android.util.Log.i("SkimeAudit","SKIME_FIXTURE_READY "+route)

@@ -147,11 +147,17 @@ jobs:
                 echo "$result"
                 pid="$(echo "$result" | awk '{print $NF}')"
                 for i in $(seq 1 60); do
-                  if [ "$(cat "$marker" 2>/dev/null || true)" = "$pid:$expected" ]; then ready=1;break;fi
+                  if ! kill -0 "$pid" 2>/dev/null; then break;fi
+                  if [ "$(cat "$marker" 2>/dev/null || true)" = "$pid:$expected" ]; then
+                    case "$name" in fixture-audio-[0-9]*)
+                      if test -s "$container/tmp/skime-gpu-frame-${name##*-}"; then ready=1;break;fi;;
+                      *) ready=1;break;;
+                    esac
+                  fi
                   sleep 1
                 done
                 if [ "$ready" = 1 ] && [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
-                  sleep 8
+                  sleep 3
                   if kill -0 "$pid" 2>/dev/null && simctl io "$udid" screenshot "$out/$name.png" && test -s "$out/$name.png"; then
                     sips -Z 800 -s format jpeg -s formatOptions 70 "$out/$name.png" --out "$out/$name.jpg" > /dev/null
                     echo "=====BEGIN $name.jpg====="
@@ -164,9 +170,10 @@ jobs:
                     case "$name" in fixture-audio-[0-9]*)
                       scene="${name##*-}"
                       if test -s "$container/tmp/skime-gpu-frame-$scene"; then
-                        echo "$name GPU first frame verified" | tee -a "$out/gpu-evidence.txt"
+                        echo "$name GPU first frame verified ($(cat "$container/tmp/skime-gpu-frame-$scene"))" | tee -a "$out/gpu-evidence.txt"
                       else
-                        echo "$name GPU first frame not observed; fallback evidence only" | tee -a "$out/gpu-evidence.txt"
+                        echo "::error::$name GPU first frame not observed" | tee -a "$out/gpu-evidence.txt"
+                        return 1
                       fi;; esac
                     simctl terminate "$udid" "$id" || true
                     return 0

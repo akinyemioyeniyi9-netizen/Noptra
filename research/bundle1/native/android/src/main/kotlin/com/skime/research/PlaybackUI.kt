@@ -165,14 +165,21 @@ internal sealed interface StudioSnapshot{
     data class ImageFrame(val bitmap:Bitmap):StudioSnapshot
     data class TextFrame(val text:String):StudioSnapshot
 }
-@Composable internal fun StudioEntrance(style:String,identity:String,reduced:Boolean,outgoing:StudioSnapshot?=null,content:@Composable ()->Unit){
-    val fixture=auditFixtureRoute(LocalContext.current)
-    var progress by remember(identity){mutableFloatStateOf(0f)}
-    LaunchedEffect(identity,reduced,outgoing){
-        if(reduced||style=="None"){progress=1f;return@LaunchedEffect}
-        if(fixture?.startsWith("transition-")==true&&outgoing!=null){progress=.5f;return@LaunchedEffect}
-        progress=0f
-        for(step in 1..20){delay(16);progress=step/20f}
+@Composable internal fun StudioEntrance(style:String,identity:String,reduced:Boolean,outgoing:StudioSnapshot?=null,auditMidpoint:Boolean=false,onAuditFrame:()->Unit={},content:@Composable ()->Unit){
+    var animatedProgress by remember(identity){mutableFloatStateOf(0f)}
+    // Freeze only the actual second image of a debug transition investigation.
+    // Derive the midpoint during composition, not via a competing animation task.
+    val frozen=auditMidpoint&&!reduced&&outgoing!=null
+    val progress=if(frozen).5f else animatedProgress
+    LaunchedEffect(identity,style,reduced,frozen){
+        if(reduced||style=="None"){animatedProgress=1f;return@LaunchedEffect}
+        if(frozen){
+            withFrameNanos{it};withFrameNanos{it}
+            onAuditFrame()
+            return@LaunchedEffect
+        }
+        animatedProgress=0f
+        for(step in 1..20){delay(16);animatedProgress=step/20f}
     }
     val f=PresentationMotion.frame(style,progress,reduced)
     val oldOpacity=PresentationMotion.outgoingOpacity(style,progress,reduced)
@@ -201,6 +208,8 @@ internal sealed interface StudioSnapshot{
 }
 @Composable internal fun ImagePresentation(file:File,item:StudioItem,library:StudioLibrary,foreground:Boolean,fullScreen:Boolean,reduced:Boolean){
     val p=library.preferences(item)
+    val fixture=auditFixtureRoute(LocalContext.current)
+    val auditTransition=fixture?.startsWith("transition-")==true&&item.name=="audit-image-b.png"
     var settings by remember{mutableStateOf(false)}
     var zoom by remember{mutableFloatStateOf(1f)}
     var rotation by remember{mutableFloatStateOf(0f)}
@@ -216,9 +225,20 @@ internal sealed interface StudioSnapshot{
         }.getOrNull()}
         decoded=true
     }
-    LaunchedEffect(bitmap,decoded){if(decoded){val image=bitmap;if(image!=null){outgoing=library.recordVisual(item.id+"-image",StudioSnapshot.ImageFrame(image));library.markPreviewed(item)}else library.previewFailed(item)}}
+    LaunchedEffect(bitmap,decoded){if(decoded){val image=bitmap;if(image!=null){
+        val snapshot=StudioSnapshot.ImageFrame(image)
+        val previous=library.recordVisual(item.id+"-image",snapshot)
+        if(fixture?.startsWith("transition-")==true&&item.name=="audit-image-a.png")library.auditTransitionSource=snapshot
+        outgoing=if(auditTransition)library.auditTransitionSource else previous
+        library.markPreviewed(item)
+    }else library.previewFailed(item)}}
     Box(Modifier.fillMaxWidth().heightIn(min=200.dp,max=if(fullScreen)650.dp else 300.dp).clip(RoundedCornerShape(14.dp))){
-        bitmap?.let{StudioEntrance(p.transition,item.id+"-"+library.restart,reduced,outgoing){Image(it.asImageBitmap(),item.name,Modifier.fillMaxWidth().graphicsLayer{scaleX=zoom;scaleY=zoom;rotationZ=rotation;translationX=x;translationY=y}.pointerInput(Unit){detectTransformGestures{_,pan,z,_ ->zoom=(zoom*z).coerceIn(1f,4f);if(zoom>1){x+=pan.x;y+=pan.y}}},contentScale=ContentScale.Fit)}} ?: Text("Image loading or unavailable")
+        bitmap?.let{StudioEntrance(p.transition,item.id+"-"+library.restart,reduced,outgoing,auditMidpoint=auditTransition,onAuditFrame={
+            if(auditTransition&&library.selected?.id==item.id&&library.auditTransitionSource!=null){
+                library.auditTransitionStyle=p.transition
+                android.util.Log.i("SkimeAudit","SKIME_TRANSITION_MIDPOINT "+p.transition)
+            }
+        }){Image(it.asImageBitmap(),item.name,Modifier.fillMaxWidth().graphicsLayer{scaleX=zoom;scaleY=zoom;rotationZ=rotation;translationX=x;translationY=y}.pointerInput(Unit){detectTransformGestures{_,pan,z,_ ->zoom=(zoom*z).coerceIn(1f,4f);if(zoom>1){x+=pan.x;y+=pan.y}}},contentScale=ContentScale.Fit)}} ?: Text("Image loading or unavailable")
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(if(p.automatic)"Display: "+p.duration.toInt()+" s" else "Manual playback",Modifier.weight(1f));TextButton(onClick={settings=true}){Text("Preferences")}}
     PlaybackTransport(library,toggle=p.automatic,ready=bitmap!=null)

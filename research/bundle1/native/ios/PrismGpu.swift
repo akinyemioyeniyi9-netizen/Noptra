@@ -58,7 +58,12 @@ private struct FilamentAudioScene:UIViewRepresentable {
             print("SKIME_GPU_FRAME scene=\(scene)")
             if PreviewRoute.fixture=="audio-\(scene)"{
                 let url=FileManager.default.temporaryDirectory.appendingPathComponent("skime-gpu-frame-\(scene)")
-                try? Data("rendered".utf8).write(to:url,options:.atomic)
+                #if arch(x86_64)
+                let backend="OpenGL ES"
+                #else
+                let backend="Metal"
+                #endif
+                try? Data(("rendered: "+backend).utf8).write(to:url,options:.atomic)
             }
         }
         #endif

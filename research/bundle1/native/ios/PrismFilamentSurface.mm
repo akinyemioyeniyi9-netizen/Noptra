@@ -1,6 +1,9 @@
 #import "PrismFilamentSurface.h"
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
+#import <QuartzCore/CAEAGLLayer.h>
+#import <OpenGLES/EAGLDrawable.h>
+#import <TargetConditionals.h>
 #include <filament/Engine.h>
 #include <filament/Camera.h>
 #include <filament/View.h>
@@ -43,15 +46,29 @@ using utils::EntityManager;
     double _elapsed, _tiltX, _tiltY, _audioAngle, _audioEnergy, _audioLift, _audioSpark;
     BOOL _attempted, _first;
 }
-+ (Class)layerClass { return CAMetalLayer.class; }
++ (Class)layerClass {
+#if TARGET_OS_SIMULATOR && defined(__x86_64__)
+    // Intel simulator Metal argument encoding crashes inside MTLSimDriver.
+    // Use Filament's supported OpenGL ES backend and matching drawable layer.
+    return CAEAGLLayer.class;
+#else
+    return CAMetalLayer.class;
+#endif
+}
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self=[super initWithFrame:frame])) {
         self.opaque=NO; self.userInteractionEnabled=NO;self.isAccessibilityElement=NO;
         self.backgroundColor=UIColor.clearColor;
         self.alpha=0.001; _elapsed=2600;
+#if TARGET_OS_SIMULATOR && defined(__x86_64__)
+        CAEAGLLayer *layer=(CAEAGLLayer*)self.layer;
+        layer.opaque=YES;
+        layer.drawableProperties=@{kEAGLDrawablePropertyRetainedBacking:@NO,kEAGLDrawablePropertyColorFormat:kEAGLColorFormatRGBA8};
+#else
         CAMetalLayer *layer=(CAMetalLayer*)self.layer;
         layer.pixelFormat=MTLPixelFormatBGRA8Unorm;
         layer.opaque=NO;
+#endif
 #if TARGET_OS_SIMULATOR
         // Intel-hosted simulator graphics are virtualised; avoid device-scale render pressure.
         self.contentScaleFactor=1.0;
@@ -84,17 +101,25 @@ using utils::EntityManager;
     if (!_engine || !_camera) return;
     const uint32_t w=std::max(1u,(uint32_t)(self.bounds.size.width*self.contentScaleFactor));
     const uint32_t h=std::max(1u,(uint32_t)(self.bounds.size.height*self.contentScaleFactor));
+#if !(TARGET_OS_SIMULATOR && defined(__x86_64__))
     ((CAMetalLayer*)self.layer).drawableSize=CGSizeMake(w,h);
+#endif
     _view->setViewport({0,0,w,h});
     _camera->setLensProjection(40.0,double(w)/h,0.05,100.0);
 }
 - (void)prepareRenderer {
     _attempted=YES;
+#if !(TARGET_OS_SIMULATOR && defined(__x86_64__))
     if (!MTLCreateSystemDefaultDevice()) return;
+#endif
     NSURL *url=[NSBundle.mainBundle URLForResource:(self.audioSceneName ?: @"prism") withExtension:@"glb"];
     NSData *data=url?[NSData dataWithContentsOfURL:url]:nil;
     if (!data || data.length>1024*1024) return;
+#if TARGET_OS_SIMULATOR && defined(__x86_64__)
+    _engine=Engine::create(Engine::Backend::OPENGL);
+#else
     _engine=Engine::create(Engine::Backend::METAL);
+#endif
     if (!_engine) return;
     _renderer=_engine->createRenderer(); _scene=_engine->createScene();_view=_engine->createView();
     auto &em=EntityManager::get();
@@ -102,8 +127,14 @@ using utils::EntityManager;
     _view->setScene(_scene);_view->setCamera(_camera);
     _view->setBlendMode(filament::View::BlendMode::TRANSLUCENT);
     _camera->setExposure(16.0f,1.0f/125.0f,100.0f);
+#if TARGET_OS_SIMULATOR && defined(__x86_64__)
+    _chain=_engine->createSwapChain((__bridge void*)self.layer);
+    Renderer::ClearOptions clear;clear.clearColor={0,0,0,1};
+#else
     _chain=_engine->createSwapChain((__bridge void*)self.layer, SwapChain::CONFIG_TRANSPARENT);
-    Renderer::ClearOptions clear;clear.clearColor={0,0,0,0};clear.clear=true;_renderer->setClearOptions(clear);
+    Renderer::ClearOptions clear;clear.clearColor={0,0,0,0};
+#endif
+    clear.clear=true;_renderer->setClearOptions(clear);
     _materials=createUbershaderProvider(_engine,UBERARCHIVE_DEFAULT_DATA,UBERARCHIVE_DEFAULT_SIZE);
     _names=new utils::NameComponentManager(em);
     _loader=AssetLoader::create({_engine,_materials,_names,&em});
@@ -142,7 +173,11 @@ using utils::EntityManager;
     if (animator && animator->getAnimationCount()>0) {animator->applyAnimation(0,float(_elapsed/1000.0));animator->updateBoneMatrices();}
     if (_renderer->beginFrame(_chain)) {
         _renderer->render(_view);_renderer->endFrame();
-        if (!_first) {_first=YES;self.alpha=1;if(self.onFirstFrame)self.onFirstFrame();}
+        if (!_first) {
+            // Do not emit first-frame evidence before the backend has executed the commands.
+            _engine->flushAndWait();
+            _first=YES;self.alpha=1;if(self.onFirstFrame)self.onFirstFrame();
+        }
     }
 }
 - (void)stopRendering {
