@@ -43,13 +43,13 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
         }
     }
 }
-@Composable private fun PDFPresentation(file:File,foreground:Boolean){
+@Composable private fun PDFPresentation(file:File,foreground:Boolean,library:StudioLibrary,item:StudioItem){
     var page by remember(file){mutableIntStateOf(0)}
     var count by remember(file){mutableIntStateOf(0)}
     var rotate by remember(file){mutableIntStateOf(0)}
     var zoom by remember(file){mutableFloatStateOf(1f)}
-    var auto by remember(file){mutableStateOf(false)}
-    var interval by remember(file){mutableFloatStateOf(5f)}
+    val p=library.preferences(item)
+    var settings by remember{mutableStateOf(false)}
     var failed by remember(file,page){mutableStateOf(false)}
     val result by produceState<RenderedPage?>(null,file,page){
         value=null
@@ -71,13 +71,14 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
         Text("Zoom: "+String.format(java.util.Locale.ROOT,"%.1f×",zoom))
         Slider(value=zoom,onValueChange={zoom=it},valueRange=1f..3f)
         OutlinedButton(onClick={rotate=(rotate+90)%360}){Text("Rotate")}
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Auto advance");Switch(checked=auto,onCheckedChange={auto=it})}
-        if(auto){Text("Every "+interval.toInt()+" seconds");Slider(value=interval,onValueChange={interval=it},valueRange=3f..30f,steps=26)}
+        TextButton(onClick={settings=true}){Text("Document preferences")}
+        PlaybackTransport(library)
     }
-    LaunchedEffect(auto,interval,foreground,count){
-        while(auto&&foreground&&count>0){
-            delay(interval.toLong()*1000)
-            if(page+1<count)page++ else {auto=false;break}
+    if(settings)PlaybackPreferencesSheet(library,item.kind,item){settings=false}
+    LaunchedEffect(library.playing,p.automatic,p.duration,foreground,count,settings){
+        while(library.playing&&p.automatic&&foreground&&count>0&&!settings){
+            delay((PlaybackPolicy.duration(p.duration)*1000).toLong())
+            if(page+1<count)page++ else {library.advance(1,true);break}
         }
     }
 }
@@ -141,16 +142,18 @@ internal fun documentSections(file:File):List<String>{
         }
     }
 }
-@Composable internal fun DocumentPresentation(file:File,foreground:Boolean){
+@Composable internal fun DocumentPresentation(file:File,foreground:Boolean,library:StudioLibrary,item:StudioItem){
     val context=LocalContext.current
     var error by remember(file){mutableStateOf("")}
-    if(file.extension.equals("pdf",true)){PDFPresentation(file,foreground);return}
+    if(file.extension.equals("pdf",true)){PDFPresentation(file,foreground,library,item);return}
     var loaded by remember(file){mutableStateOf(false)}
     val sections by produceState<List<String>>(emptyList(),file){
         val data=withContext(Dispatchers.IO){runCatching{documentSections(file)}}
         value=data.getOrDefault(emptyList());loaded=true
     }
     var section by remember(file){mutableIntStateOf(0)}
+    var settings by remember{mutableStateOf(false)}
+    val p=library.preferences(item)
     if(!loaded)CircularProgressIndicator()
     else if(sections.isNotEmpty()){
         Text(if(file.extension.lowercase() in DocumentPolicy.textExtensions)"Text preview" else "Text-only extract · original layout and animations are not reproduced",style=MaterialTheme.typography.bodySmall)
@@ -170,4 +173,13 @@ internal fun documentSections(file:File):List<String>{
         }.onFailure{error="No compatible document viewer installed"}
     }){Text("Open original in compatible app")}
     if(error.isNotEmpty())Text(error)
+    PlaybackTransport(library,toggle=sections.isNotEmpty())
+    TextButton(onClick={settings=true}){Text("Document preferences")}
+    if(settings)PlaybackPreferencesSheet(library,item.kind,item){settings=false}
+    LaunchedEffect(library.playing,p.automatic,p.duration,foreground,sections,settings){
+        while(library.playing&&p.automatic&&foreground&&sections.isNotEmpty()&&!settings){
+            delay((PlaybackPolicy.duration(p.duration)*1000).toLong())
+            if(section+1<sections.size)section++ else {library.advance(1,true);break}
+        }
+    }
 }

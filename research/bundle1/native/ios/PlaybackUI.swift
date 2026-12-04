@@ -192,15 +192,19 @@ struct NativeMediaPresentation:View{
                     if controls || !fullScreen || !prefs.autoHide{
                         transport.background(LinearGradient(colors:[.clear,.black.opacity(0.88),.black],startPoint:.top,endPoint:.bottom)).foregroundStyle(.white).tint(.cyan)
                     }
-                    if !controls && fullScreen{VStack{HStack{Spacer();Button{controls=true}label:{Image(systemName:"ellipsis.circle.fill").font(.title2).padding(12)}.accessibilityLabel("Show playback controls")};Spacer()}}
+                    if !controls && fullScreen{VStack{HStack{Spacer();Button{controls=true}label:{Image(systemName:"ellipsis.circle.fill").font(.title2).foregroundStyle(.white).padding(12)}.accessibilityLabel("Show playback controls")};Spacer()}}
                 }.background(.black).clipShape(RoundedRectangle(cornerRadius:18)).onTapGesture{controls=true}
             }else{
                 VStack(spacing:6){VideoPlayer(player:player).frame(minHeight:200,maxHeight:fullScreen ? .infinity:300);transport}
             }
         }
         .task(id:url){
-            if isAudio {levels=await AudioSpectrum.analyse(url)}
+            
             if let d=try? await player.currentItem?.asset.load(.duration),d.seconds.isFinite{length=max(0,d.seconds)}
+        }
+        .task(id:library.playing && isAudio && !reduced){
+            guard library.playing,isAudio,!reduced else{return}
+            while !Task.isCancelled{levels=await AudioSpectrum.analyse(url,position:position);do{try await Task.sleep(for:.milliseconds(500))}catch{return}}
         }
         .task(id:library.playing){
             if library.playing && phase == .active{player.playImmediately(atRate:Float(prefs.speed))}else{player.pause()}

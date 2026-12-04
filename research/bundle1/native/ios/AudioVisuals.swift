@@ -5,10 +5,12 @@ import Accelerate
 struct AudioSpectrum:Sendable{
     let bass:Double;let mid:Double;let high:Double;let amplitude:Double
     static let silent=AudioSpectrum(bass:0,mid:0,high:0,amplitude:0)
-    // Bounded sampling of decoded PCM; not a live playback tap.
-    static func analyse(_ url:URL) async -> AudioSpectrum{
+    // Bounded sampling of decoded PCM near playback position; no microphone.
+    static func analyse(_ url:URL,position:Double) async -> AudioSpectrum{
         await Task.detached(priority:.utility){
-            guard let file=try? AVAudioFile(forReading:url),let buffer=AVAudioPCMBuffer(pcmFormat:file.processingFormat,frameCapacity:4096), (try? file.read(into:buffer)) != nil,let channels=buffer.floatChannelData,buffer.frameLength>0 else{return silent}
+            guard let file=try? AVAudioFile(forReading:url),let buffer=AVAudioPCMBuffer(pcmFormat:file.processingFormat,frameCapacity:4096) else{return silent}
+            file.framePosition=min(max(0,file.length-1),AVAudioFramePosition(max(0,position)*file.processingFormat.sampleRate))
+            guard (try? file.read(into:buffer)) != nil,let channels=buffer.floatChannelData,buffer.frameLength>0 else{return silent}
             let n=Int(buffer.frameLength),samples=channels[0]
             var energy=0.0,low=0.0,mid=0.0,high=0.0,slow=0.0,fast=0.0
             for i in 0..<n{

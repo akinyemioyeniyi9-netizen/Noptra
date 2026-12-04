@@ -25,6 +25,14 @@ import Foundation
         for ext in ["PDF","ppt","pptx","pps","ppsx","doc","docx","xls","xlsx","csv","odt","odp","ods","txt","rtf","md"] { precondition(DocumentPolicy.supports(ext)) }
         for ext in ["exe","html","zip","js",""] { precondition(!DocumentPolicy.supports(ext)) }
         precondition(DocumentPolicy.label("pptx")=="Presentation" && DocumentPolicy.label("XLSX")=="Spreadsheet")
-        print("Swift safety, brand motion, media link, document policy and target geometry assertions passed")
+        precondition(PlaybackPolicy.nextIndex(count:3,current:0,direction:1,repeatMode:"Off",automatic:false)==1)
+        precondition(PlaybackPolicy.nextIndex(count:3,current:2,direction:1,repeatMode:"Off",automatic:true)==nil)
+        precondition(PlaybackPolicy.nextIndex(count:3,current:2,direction:1,repeatMode:"All",automatic:true)==0)
+        precondition(PlaybackPolicy.nextIndex(count:3,current:1,direction:1,repeatMode:"One",automatic:true)==1)
+        precondition(PlaybackPolicy.nextIndex(count:3,current:1,direction:-1,repeatMode:"One",automatic:false)==0)
+        precondition(PlaybackPolicy.duration(0)==1 && PlaybackPolicy.duration(4000)==3600)
+        precondition(PlaybackPolicy.visualNames.count==12 && PlaybackPolicy.audioExtensions.contains("mp3"))
+        precondition(!PlaybackPreferences().automatic)
+        print("Swift safety, brand, document, playback and queue policy assertions passed")
     }
 }
