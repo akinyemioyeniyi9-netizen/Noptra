@@ -2,6 +2,8 @@ package com.skime.research
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
+import android.media.audiofx.Equalizer
+import android.media.audiofx.AudioEffect
 import android.view.SurfaceView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,6 +17,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -22,6 +28,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.viewinterop.AndroidView
@@ -62,6 +69,16 @@ import java.io.File
             if(kind==MediaKind.PHOTO||kind==MediaKind.DOCUMENT)Choice("Transition",listOf("None","Crossfade","Slide","Dissolve","Zoom","3D"),p.transition){p=p.copy(transition=it)}
             if(kind==MediaKind.AUDIO||kind==MediaKind.VIDEO)Choice("Playback speed",listOf("0.5","0.75","1.0","1.25","1.5","2.0"),p.speed.toString()){p=p.copy(speed=it.toFloat())}
             if(kind==MediaKind.AUDIO){
+                Text("Equaliser",style=MaterialTheme.typography.titleMedium)
+                AudioEqualizerPolicy.gains(p.equalizer).forEachIndexed{band,gain->
+                    Text(AudioEqualizerPolicy.labels[band]+" · "+gain.toInt()+" dB")
+                    Slider(value=gain,onValueChange={value->
+                        val gains=AudioEqualizerPolicy.gains(p.equalizer).toMutableList()
+                        gains[band]=value;p=p.copy(equalizer=gains)
+                    },valueRange=-12f..6f,steps=17,modifier=Modifier.semantics{contentDescription=AudioEqualizerPolicy.labels[band]+" equaliser gain"})
+                }
+                TextButton(onClick={p=p.copy(equalizer=listOf(0f,0f,0f))}){Text("Flat")}
+                Text("Device audio-session support varies. Boosts reserve output headroom.",style=MaterialTheme.typography.bodySmall)
                 Choice("Visual environment",PlaybackPolicy.visualNames,PlaybackPolicy.visualNames[p.visual]){p=p.copy(visual=PlaybackPolicy.visualNames.indexOf(it))}
                 PreferenceToggle("Rotate visuals automatically",p.rotateVisuals){p=p.copy(rotateVisuals=it)}
                 Text("Visual intensity");Slider(value=p.visualIntensity,onValueChange={p=p.copy(visualIntensity=it)})
@@ -139,6 +156,42 @@ import java.io.File
             dismissButton={TextButton(onClick={removal=null}){Text("Cancel")}})
     }
 }
+internal sealed interface StudioSnapshot{
+    data class ImageFrame(val bitmap:Bitmap):StudioSnapshot
+    data class TextFrame(val text:String):StudioSnapshot
+}
+@Composable internal fun StudioEntrance(style:String,identity:String,reduced:Boolean,outgoing:StudioSnapshot?=null,content:@Composable ()->Unit){
+    var progress by remember(identity){mutableFloatStateOf(0f)}
+    LaunchedEffect(identity,reduced){
+        if(reduced||style=="None"){progress=1f;return@LaunchedEffect}
+        progress=0f
+        for(step in 1..20){delay(16);progress=step/20f}
+    }
+    val f=PresentationMotion.frame(style,progress,reduced)
+    val oldOpacity=PresentationMotion.outgoingOpacity(style,progress,reduced)
+    Box{
+        if(outgoing!=null&&oldOpacity>0f){
+            Box(Modifier.matchParentSize().graphicsLayer{alpha=oldOpacity;clip=true}.background(MaterialTheme.colorScheme.surface).clearAndSetSemantics{},contentAlignment=Alignment.Center){
+                when(outgoing){
+                    is StudioSnapshot.ImageFrame->Image(outgoing.bitmap.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+                    is StudioSnapshot.TextFrame->Text(outgoing.text,Modifier.fillMaxSize().padding(8.dp))
+                }
+            }
+        }
+        Box(Modifier.graphicsLayer{alpha=if(style=="Dissolve")1f else f.opacity;translationX=f.offset*density;scaleX=f.scale;scaleY=f.scale;rotationY=f.rotation;cameraDistance=12*density}
+            .drawWithContent{
+                if(style=="Dissolve"&&!reduced&&progress<1f){
+                    val w=size.width/18;val h=size.height/18
+                    val path=Path()
+                    for(index in 0 until 324)if(PresentationMotion.dissolveThreshold(index)<progress){
+                        val x=(index%18)*w;val y=(index/18)*h
+                        path.addRect(Rect(x,y,x+w+.5f,y+h+.5f))
+                    }
+                    clipPath(path){this@drawWithContent.drawContent()}
+                }else drawContent()
+            }.background(if(style=="Crossfade"||style=="Dissolve")MaterialTheme.colorScheme.surface else Color.Transparent)){content()}
+    }
+}
 @Composable internal fun ImagePresentation(file:File,item:StudioItem,library:StudioLibrary,foreground:Boolean,fullScreen:Boolean,reduced:Boolean){
     val p=library.preferences(item)
     var settings by remember{mutableStateOf(false)}
@@ -147,6 +200,7 @@ import java.io.File
     var x by remember{mutableFloatStateOf(0f)}
     var y by remember{mutableFloatStateOf(0f)}
     var decoded by remember(file){mutableStateOf(false)}
+    var outgoing by remember(file){mutableStateOf<StudioSnapshot?>(null)}
     val bitmap by produceState<Bitmap?>(null,file){
         value=withContext(Dispatchers.IO){runCatching{
             val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeFile(file.path,bounds)
@@ -155,12 +209,12 @@ import java.io.File
         }.getOrNull()}
         decoded=true
     }
-    LaunchedEffect(bitmap,decoded){if(decoded){if(bitmap!=null)library.markPreviewed(item)else library.previewFailed(item)}}
+    LaunchedEffect(bitmap,decoded){if(decoded){val image=bitmap;if(image!=null){outgoing=library.recordVisual(item.id+"-image",StudioSnapshot.ImageFrame(image));library.markPreviewed(item)}else library.previewFailed(item)}}
     Box(Modifier.fillMaxWidth().heightIn(min=200.dp,max=if(fullScreen)650.dp else 300.dp).clip(RoundedCornerShape(14.dp))){
-        bitmap?.let{Image(it.asImageBitmap(),item.name,Modifier.fillMaxWidth().graphicsLayer{scaleX=zoom;scaleY=zoom;rotationZ=rotation;translationX=x;translationY=y}.pointerInput(Unit){detectTransformGestures{_,pan,z,_ ->zoom=(zoom*z).coerceIn(1f,4f);if(zoom>1){x+=pan.x;y+=pan.y}}},contentScale=ContentScale.Fit)} ?: Text("Image loading or unavailable")
+        bitmap?.let{StudioEntrance(p.transition,item.id+"-"+library.restart,reduced,outgoing){Image(it.asImageBitmap(),item.name,Modifier.fillMaxWidth().graphicsLayer{scaleX=zoom;scaleY=zoom;rotationZ=rotation;translationX=x;translationY=y}.pointerInput(Unit){detectTransformGestures{_,pan,z,_ ->zoom=(zoom*z).coerceIn(1f,4f);if(zoom>1){x+=pan.x;y+=pan.y}}},contentScale=ContentScale.Fit)}} ?: Text("Image loading or unavailable")
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(if(p.automatic)"Display: "+p.duration.toInt()+" s" else "Manual playback",Modifier.weight(1f));TextButton(onClick={settings=true}){Text("Preferences")}}
-    PlaybackTransport(library)
+    PlaybackTransport(library,toggle=p.automatic,ready=bitmap!=null)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
         TextButton(onClick={zoom=(zoom+.25f).coerceAtMost(4f)}){Text("Zoom")}
         TextButton(onClick={rotation=(rotation+90)%360}){Text("Rotate")}
@@ -175,6 +229,8 @@ import java.io.File
     val audio=item.kind==MediaKind.AUDIO
     val p=library.preferences(item)
     var player by remember(file){mutableStateOf<MediaPlayer?>(null)}
+    var equalizer by remember(file){mutableStateOf<Equalizer?>(null)}
+    var eqAvailable by remember(file){mutableStateOf(false)}
     var ready by remember(file){mutableStateOf(false)}
     var error by remember(file){mutableStateOf(false)}
     var position by remember{mutableFloatStateOf(0f)}
@@ -183,25 +239,80 @@ import java.io.File
     var muted by remember{mutableStateOf(false)}
     var settings by remember{mutableStateOf(false)}
     var controls by remember{mutableStateOf(true)}
+    var mediaTitle by remember(file){mutableStateOf("")}
+    var artist by remember(file){mutableStateOf("")}
+    var artwork by remember(file){mutableStateOf<Bitmap?>(null)}
+    var timerMenu by remember{mutableStateOf(false)}
+    LaunchedEffect(file){
+        if(audio){
+            val data=withContext(Dispatchers.IO){
+                runCatching{
+                    val retriever=android.media.MediaMetadataRetriever()
+                    try{
+                        retriever.setDataSource(file.path)
+                        val title=retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE).orEmpty().take(120)
+                        val creator=retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST).orEmpty().take(120)
+                        val bytes=retriever.embeddedPicture
+                        val art=if(bytes!=null&&bytes.size<=4_000_000){
+                            val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                            BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+                            var scale=1;while(maxOf(bounds.outWidth,bounds.outHeight)/scale>160)scale*=2
+                            BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply{inSampleSize=scale})
+                        }else null
+                        Triple(title,creator,art)
+                    }finally{retriever.release()}
+                }.getOrNull()
+            }
+            data?.let{mediaTitle=it.first;artist=it.second;artwork=it.third}
+        }
+    }
     DisposableEffect(file){
         val mp=MediaPlayer()
         try{
             mp.setDataSource(file.path)
-            mp.setOnPreparedListener{ready=true;length=it.duration.coerceAtLeast(0).toFloat();library.markPreviewed(item)}
-            mp.setOnCompletionListener{library.advance(1,true);if(!library.playing)runCatching{it.seekTo(0)}}
-            mp.setOnErrorListener{_,_,_->error=true;library.playing=false;library.previewFailed(item);true}
+            mp.setOnPreparedListener{
+                if(audio){
+                    equalizer=runCatching{if(it.audioSessionId>0)Equalizer(0,it.audioSessionId)else null}.getOrNull()
+                    eqAvailable=equalizer!=null
+                }
+                ready=true;length=it.duration.coerceAtLeast(0).toFloat();library.markPreviewed(item)
+            }
+            mp.setOnCompletionListener{if(library.selected?.id==item.id){library.advance(1,true);if(!library.playing)runCatching{it.seekTo(0)}}}
+            mp.setOnErrorListener{_,_,_->ready=false;error=true;library.playing=false;library.previewFailed(item);true}
             player=mp;mp.prepareAsync()
         }catch(e:Exception){error=true;library.playing=false;library.previewFailed(item)}
-        onDispose{runCatching{mp.release()};player=null}
+        onDispose{runCatching{equalizer?.release()};equalizer=null;runCatching{mp.release()};player=null}
     }
-    LaunchedEffect(ready,library.playing,foreground,p.speed,volume,muted){
+    LaunchedEffect(ready,library.playing,library.automaticPreparing,foreground,p.speed,volume,muted,p.equalizer){
         val mp=player
         if(ready&&mp!=null){
             runCatching{
-                val gain=if(muted)0f else volume
+                val bands=AudioEqualizerPolicy.gains(p.equalizer)
+                val eq=equalizer
+                val active=audio&&eq!=null&&bands.any{it!=0f}
+                var applied=false
+                if(audio&&eq!=null){
+                    eqAvailable=runCatching{
+                        check(eq.hasControl())
+                        val range=eq.bandLevelRange
+                        check(range.size==2&&eq.numberOfBands>0)
+                        for(index in 0 until eq.numberOfBands.toInt()){
+                            val band=index.toShort()
+                            val hz=eq.getCenterFreq(band)/1000
+                            val region=if(hz<300)0 else if(hz<3000)1 else 2
+                            val gain=(bands[region]*100).toInt().coerceIn(range[0].toInt(),range[1].toInt()).toShort()
+                            eq.setBandLevel(band,gain)
+                        }
+                        check(eq.setEnabled(active)==AudioEffect.SUCCESS)
+                        applied=active
+                        true
+                    }.getOrElse{runCatching{eq.setEnabled(false)};false}
+                }
+                val reserve=if(applied)Math.pow(10.0,AudioEqualizerPolicy.headroom(bands)/20.0).toFloat() else 1f
+                val gain=if(muted)0f else volume*reserve
                 mp.setVolume(gain,gain)
                 if(library.playing&&!library.automaticPreparing&&foreground){mp.playbackParams=mp.playbackParams.setSpeed(p.speed);mp.start()}else if(mp.isPlaying)mp.pause()
-            }.onFailure{error=true;library.playing=false}
+            }.onFailure{ready=false;error=true;library.playing=false;library.previewFailed(item)}
             while(true){position=runCatching{mp.currentPosition.toFloat()}.getOrDefault(0f);delay(150)}
         }
     }
@@ -209,11 +320,24 @@ import java.io.File
     fun format(ms:Float):String{val sec=(ms/1000).toInt().coerceAtLeast(0);return String.format(java.util.Locale.ROOT,"%02d:%02d",sec/60,sec%60)}
     val transport:@Composable ()->Unit={
         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically){Text(item.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);TextButton(onClick={settings=true}){Text(if(audio)"Visuals" else "Preferences")}}
+            Row(verticalAlignment=Alignment.CenterVertically){
+                artwork?.let{Image(it.asImageBitmap(),null,Modifier.size(40.dp).clip(RoundedCornerShape(7.dp)),contentScale=ContentScale.Crop);Spacer(Modifier.width(8.dp))}
+                Column(Modifier.weight(1f)){Text(mediaTitle.ifBlank{item.name},style=MaterialTheme.typography.titleMedium,maxLines=2);if(artist.isNotEmpty())Text(artist,style=MaterialTheme.typography.bodySmall,maxLines=1)}
+                TextButton(onClick={settings=true}){Text(if(audio)"Visuals" else "Preferences")}
+            }
             Slider(value=position.coerceIn(0f,length.coerceAtLeast(1f)),onValueChange={seek(it)},valueRange=0f..length.coerceAtLeast(1f),enabled=ready)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(format(position));Text(format(length))}
             PlaybackTransport(library,ready=ready)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick={seek(position-10000)}){Text("−10s")};TextButton(onClick={muted=!muted}){Text(if(muted)"Unmute" else "Mute")};Slider(value=volume,onValueChange={volume=it},modifier=Modifier.weight(1f));TextButton(onClick={seek(position+10000)}){Text("+10s")}}
+            if(audio){Text(if(ready&&!eqAvailable)"Equaliser unavailable on this device" else "Three-band equaliser",style=MaterialTheme.typography.bodySmall)}
+            if(audio)Box{
+                TextButton(onClick={timerMenu=true}){Text(if(library.sleepMinutes>0)"Timer · "+library.sleepMinutes+" min" else "Sleep timer")}
+                DropdownMenu(expanded=timerMenu,onDismissRequest={timerMenu=false}){
+                    listOf(0,15,30,60,90,120,180).forEach{minutes->
+                        DropdownMenuItem(text={Text(if(minutes==0)"Off" else "$minutes min")},onClick={library.setSleepTimer(minutes);timerMenu=false})
+                    }
+                }
+            }
             if(error)Text("Device decoder could not play this file.")
         }
     }

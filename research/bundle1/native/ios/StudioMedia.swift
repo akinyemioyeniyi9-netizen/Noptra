@@ -40,6 +40,13 @@ struct StudioImport: Transferable {
     @Published private(set) var items: [StudioItem] = []
     @Published var selected: StudioItem? {didSet{UserDefaults.standard.set(selected?.id.uuidString,forKey:"skime.queue.selection")}}
     @Published private(set) var previewed: Set<UUID> = []
+    private var lastVisual:(key:String,snapshot:StudioSnapshot)?
+    func recordVisual(key:String,snapshot:StudioSnapshot)->StudioSnapshot?{
+        if lastVisual?.key==key{return nil}
+        let outgoing=lastVisual?.snapshot
+        lastVisual=(key,snapshot)
+        return outgoing
+    }
     private var previousPreview:StudioItem?
     @Published private(set) var pendingNext:StudioItem?
     @Published private(set) var confirmedNext:StudioItem?
@@ -50,6 +57,20 @@ struct StudioImport: Transferable {
     private var shuffleVisited: Set<UUID> = []
     private var preparationGeneration=0
     private var preparationTask:Task<Void,Never>?
+    @Published private(set) var sleepMinutes=0
+    private var sleepTask:Task<Void,Never>?
+    func setSleepTimer(_ minutes:Int){
+        sleepTask?.cancel();sleepTask=nil
+        let seconds=PresentationMotion.sleepSeconds(minutes)
+        sleepMinutes=seconds/60
+        guard seconds>0 else{return}
+        sleepTask=Task{@MainActor [weak self] in
+            do{try await Task.sleep(for:.seconds(seconds))}catch{return}
+            guard let self=self else{return}
+            self.sleepMinutes=0;self.sleepTask=nil
+            self.endPresentation();self.message="Sleep timer ended playback."
+        }
+    }
     @Published var playing=false
     @Published var restart=0
     @Published private(set) var defaults:[String:PlaybackPreferences]=[:]
@@ -129,6 +150,7 @@ struct StudioImport: Transferable {
     // Preview selection does not change the scheduled presentation or the saved queue.
     func select(_ item:StudioItem){
         guard items.contains(item),!presentationActive else{return}
+        if automaticPreparing{endPresentation()}
         if pendingNext == nil{previousPreview=selected}
         playing=false;shuffleVisited=[];selected=item;restart+=1;pendingNext=item
     }
@@ -137,9 +159,9 @@ struct StudioImport: Transferable {
         if !presentationActive || automaticPreparing{
             if !previewed.contains(item.id){previewed.insert(item.id)}
         }
-        if automaticPreparing && presentationActive{
+        if automaticPreparing{
             preparationTask?.cancel();preparationTask=nil
-            automaticPreparing=false;presentationCursor=item
+            automaticPreparing=false;if presentationActive{presentationCursor=item}
             playing=resumeAfterPreview && preferences(item).automatic
             resumeAfterPreview=false
         }
@@ -147,7 +169,7 @@ struct StudioImport: Transferable {
     func previewFailed(_ item:StudioItem){
         guard selected?.id==item.id else{return}
         previewed.remove(item.id)
-        if automaticPreparing{endPresentation();message="Next preview unavailable. Playback stopped."}
+        if automaticPreparing || presentationActive{endPresentation();message="Preview unavailable. Playback stopped."}
     }
     private func prepareAutomatically(_ item:StudioItem){
         playing=false;pendingNext=nil;previousPreview=nil
@@ -164,7 +186,7 @@ struct StudioImport: Transferable {
     }
     func isPreviewed(_ item:StudioItem)->Bool{PlaybackPolicy.canPresent(id:item.id,queued:items.map(\.id),previewed:previewed)}
     func confirmNext(){
-        guard pendingNext == nil,let item=selected,isPreviewed(item) else{return}
+        guard pendingNext == nil,!automaticPreparing,let item=selected,isPreviewed(item) else{return}
         confirmedNext=item;previousPreview=nil
     }
     func previewOnly(){pendingNext=nil;previousPreview=nil}
@@ -175,12 +197,12 @@ struct StudioImport: Transferable {
         return items[index]
     }
     func beginPresentation(){
-        guard pendingNext == nil,let target=presentationTarget else{return}
+        guard pendingNext == nil,!automaticPreparing,let target=presentationTarget else{return}
         guard isPreviewed(target) else{select(target);return}
         playing=false;pendingNext=nil;confirmedNext=nil;previousPreview=nil
         shuffleVisited=[target.id];presentationCursor=target;selected=target;restart+=1;presentationActive=true
     }
-    func endPresentation(){playing=false;automaticPreparing=false;resumeAfterPreview=false;preparationGeneration+=1;preparationTask?.cancel();preparationTask=nil;presentationActive=false}
+    func endPresentation(){setSleepTimer(0);playing=false;automaticPreparing=false;resumeAfterPreview=false;preparationGeneration+=1;preparationTask?.cancel();preparationTask=nil;presentationActive=false}
 
     func move(_ item:StudioItem,_ offset:Int){
         guard let i=items.firstIndex(of:item),items.indices.contains(i+offset) else{return}
@@ -191,7 +213,7 @@ struct StudioImport: Transferable {
         if automatic && pendingNext != nil{playing=false;return}
         guard !automaticPreparing,pendingNext == nil,let item=selected,let i=items.firstIndex(of:item) else{return}
         let prefs=preferences(item)
-        if automatic && !prefs.automatic {playing=false;return}
+        if automatic && (!prefs.automatic || !playing) {playing=false;return}
         let next:Int?
         if presentationActive,direction>0,let override=confirmedNext,let index=items.firstIndex(of:override){
             next=index;confirmedNext=nil
@@ -206,15 +228,8 @@ struct StudioImport: Transferable {
         }else{next=PlaybackPolicy.nextIndex(count:items.count,current:i,direction:direction,repeatMode:"Off",automatic:false)}
         guard let next=next else {playing=false;return}
         let target=items[next]
-        if presentationActive && automatic{
-            prepareAutomatically(target);return
-        }
-        if !automatic{
-            endPresentation();select(target);return
-        }
-        selected=target;restart+=1;pendingNext=nil;previousPreview=nil
-        if presentationActive{presentationCursor=selected}
-        if automatic && selected?.kind == .youtube {playing=false}
+        if automatic{prepareAutomatically(target);return}
+        endPresentation();select(target)
     }
     func remove(_ item:StudioItem) {
         do {
@@ -224,7 +239,7 @@ struct StudioImport: Transferable {
             if pendingNext?.id==item.id{pendingNext=nil}
             if confirmedNext?.id==item.id{confirmedNext=nil}
             if presentationCursor?.id==item.id{presentationCursor=items.isEmpty ? nil:items[min(index,items.count-1)]}
-            previewed.remove(item.id)
+            previewed.remove(item.id);lastVisual=nil
             reset(item)
             if item.kind != .youtube,let file=url(item),FileManager.default.fileExists(atPath:file.path) {try FileManager.default.removeItem(at:file)}
         } catch { message=error.localizedDescription }

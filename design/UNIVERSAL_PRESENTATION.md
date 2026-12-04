@@ -31,5 +31,13 @@ Android text extraction is not a layout renderer: presentation text is ordered b
 
 Full-screen presentation is on-device only. Physical projection remains unavailable because no image-forming optical mechanism has been verified. Existing safety and capability boundary retained. Geometry and scalar illumination feasibility tests retained. No claim of a genuine wall projector.
 
+## Consolidated correction candidate
+
+The final correction adds real local three-band equalisation (Bass, Mid and Treble, -12 to +6 dB per band, flat default and conservative gain reserve), persistent per-format and per-item settings, audio metadata and bounded artwork decoding, and a session sleep timer. iOS uses AVAudioEngine with an audio player node, AVAudioUnitEQ and time-pitch unit on supported local mono/stereo files; AVPlayer remains a fallback with an explicit unavailable-EQ state. Android uses the native audio-session Equalizer, mapping available bands to the three frequency regions and clamping to hardware-supported levels; unavailable effects are explicitly identified and released with the player. No microphone, network processing, system-wide equalizer or additional paid SDK.
+
+The six transition options are None, Crossfade (incoming opaque surface over retained previous snapshot), Slide, Dissolve (deterministic 18-by-18 tiled reveal), Zoom and 3D perspective. Images, native PDF pages and supported text/section previews use these effects. Previous snapshots are bounded and session-local; removed items clear the cache. Reduced motion bypasses the effects. The first item has no outgoing surface. Quick Look has entrance effects only and does not expose reliable snapshot/readiness callbacks; automatic progression stops rather than treating it as verified. Text-only previews are not original-layout reproductions. PDF direct page selection and native navigation remain available. Manual static mode hides an ineffective Play control.
+
+Portable regression tests cover gain bounds, nonfinite values, backward-compatible preferences, headroom, deterministic tile coverage, compositing endpoints, reduced motion, timer bounds and existing group/preview rules. Native compilation, actual audio gain/frequency response, transition screenshots, device codec/Office support and runtime accessibility/performance remain verification gates. A build pass does not establish physical wall projection, full Office fidelity, real-time beat tracking or complete accessibility acceptance.
+
 ## Verification
 Native builds, policy tests, synthetic document fixtures, brand regression, existing optical tests and hosted screenshot checks. Physical-device file picker, PDF gestures, Office fidelity, large-text layouts, 3D and audio require separate validation.

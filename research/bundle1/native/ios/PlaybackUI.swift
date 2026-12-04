@@ -46,6 +46,16 @@ struct PlaybackPreferencesSheet:View{
                     Section("Playback"){Picker("Speed",selection:$value.speed){ForEach([0.5,0.75,1.0,1.25,1.5,2.0],id:\.self){Text("\($0.formatted())×").tag($0)}}}
                 }
                 if kind == .audio{
+                    Section("Equaliser"){
+                        ForEach(0..<3,id:\.self){band in
+                            VStack(alignment:.leading){
+                                Text("\(AudioEqualizerPolicy.labels[band]) · \(Int(value.eqGains[band])) dB")
+                                Slider(value:Binding(get:{value.eqGains[band]},set:{gain in var values=value.eqGains;values[band]=gain;value.equalizer=values}),in:-12...6,step:1){Text(AudioEqualizerPolicy.labels[band])}
+                            }
+                        }
+                        Button("Flat"){value.equalizer=[0,0,0]}
+                        Text("Applied to supported local audio files. Boosts reserve output headroom.").font(.caption).foregroundStyle(.secondary)
+                    }
                     Section("Visuals"){
                         Picker("Environment",selection:$value.visual){ForEach(PlaybackPolicy.visualNames.indices,id:\.self){Text(PlaybackPolicy.visualNames[$0]).tag($0)}}
                         Toggle("Rotate visuals automatically",isOn:$value.rotateVisuals)
@@ -156,6 +166,54 @@ struct QueueList:View{
         }message:{item in Text("Remove \(item.name) from the queue and library. Your original file is not deleted.")}
     }
 }
+enum StudioSnapshot{
+    case image(UIImage),text(String)
+}
+struct StudioEntrance:ViewModifier{
+    let style:String
+    let identity:String
+    var outgoing:StudioSnapshot?=nil
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var progress=0.0
+    @ViewBuilder private var previous:some View{
+        if let outgoing=outgoing{
+            switch outgoing{
+            case .image(let image):Image(uiImage:image).resizable().scaledToFit()
+            case .text(let text):Text(text).font(.body.monospaced()).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).padding(10)
+            }
+        }
+    }
+    func body(content:Content)->some View{
+        let frame=PresentationMotion.frame(style,progress,reduced:reduced)
+        let oldOpacity=PresentationMotion.outgoingOpacity(style,progress,reduced:reduced)
+        content.background((style=="Crossfade" || style=="Dissolve") ? Color(uiColor:.secondarySystemBackground):Color.clear).opacity(style=="Dissolve" ? 1:frame.opacity).offset(x:frame.offset).scaleEffect(frame.scale)
+            .rotation3DEffect(.degrees(frame.rotation),axis:(x:0,y:1,z:0),perspective:0.45)
+            .mask{
+                if style=="Dissolve" && !reduced && progress<1{
+                    Canvas{context,size in
+                        for index in 0..<324 where PresentationMotion.dissolveThreshold(index)<progress{
+                            let w=size.width/18,h=size.height/18
+                            context.fill(Path(CGRect(x:Double(index%18)*w,y:Double(index/18)*h,width:w+0.5,height:h+0.5)),with:.color(.white))
+                        }
+                    }
+                }else{Rectangle()}
+            }
+            .background{
+                if outgoing != nil && oldOpacity>0{
+                    GeometryReader{proxy in previous.frame(width:proxy.size.width,height:proxy.size.height).background(Color(uiColor:.secondarySystemBackground)).clipped().opacity(oldOpacity).accessibilityHidden(true).allowsHitTesting(false)}
+                }
+            }
+            .clipped()
+            .task(id:identity+"-"+String(reduced)){
+                guard !reduced,style != "None" else{progress=1;return}
+                progress=0
+                for step in 1...20{
+                    do{try await Task.sleep(for:.milliseconds(16))}catch{return}
+                    progress=Double(step)/20
+                }
+            }
+    }
+}
 struct ImagePresentation:View{
     @ObservedObject var library:StudioLibrary
     let item:StudioItem
@@ -169,6 +227,7 @@ struct ImagePresentation:View{
     @State private var offset=CGSize.zero
     @State private var savedOffset=CGSize.zero
     @State private var image:UIImage?
+    @State private var outgoing:StudioSnapshot?
     var body:some View{
         let p=library.preferences(item)
         VStack(spacing:12){
@@ -179,14 +238,14 @@ struct ImagePresentation:View{
                         .gesture(MagnifyGesture().onChanged{zoom=min(4,max(1,$0.magnification))})
                         .simultaneousGesture(DragGesture().onChanged{v in if zoom>1{offset=CGSize(width:savedOffset.width+v.translation.width,height:savedOffset.height+v.translation.height)}}.onEnded{_ in savedOffset=offset})
                         .accessibilityLabel(item.name)
-                }.frame(minHeight:200,maxHeight:fullScreen ? .infinity:300).clipped()
+                }.frame(minHeight:200,maxHeight:fullScreen ? .infinity:300).clipped().modifier(StudioEntrance(style:p.transition,identity:item.id.uuidString+"-"+String(library.restart),outgoing:outgoing))
             }else{Text("Image loading or unavailable").padding()}
             HStack{
                 Text(p.automatic ? "\(Int(p.duration)) s / image":"Manual playback").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button{preferences=true}label:{Image(systemName:"slider.horizontal.3").frame(width:44,height:44)}.accessibilityLabel("Image playback preferences")
             }
-            PlaybackTransport(library:library,item:item)
+            PlaybackTransport(library:library,item:item,toggle:p.automatic,ready:image != nil)
             HStack{
                 Button{zoom=min(4,zoom+0.25)}label:{Label("Zoom",systemImage:"plus.magnifyingglass")}
                 Spacer()
@@ -195,7 +254,7 @@ struct ImagePresentation:View{
                 Button{zoom=1;rotation=0;offset = .zero;savedOffset = .zero}label:{Text("Reset")}
             }.font(.caption).buttonStyle(.bordered)
         }.task(id:url){
-            if let source=CGImageSourceCreateWithURL(url as CFURL,nil),let img=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:2000] as CFDictionary){image=UIImage(cgImage:img);library.markPreviewed(item)}else{library.previewFailed(item)}
+            if let source=CGImageSourceCreateWithURL(url as CFURL,nil),let img=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:2000] as CFDictionary){let decoded=UIImage(cgImage:img);outgoing=library.recordVisual(key:item.id.uuidString+"-image",snapshot:.image(decoded));image=decoded;library.markPreviewed(item)}else{library.previewFailed(item)}
         }
         .sheet(isPresented:$preferences){PlaybackPreferencesSheet(library:library,kind:item.kind,item:item).presentationDetents([.medium,.large])}
         .task(id:"\(library.playing)-\(p.automatic)-\(p.duration)-\(phase)-\(preferences)"){
@@ -223,6 +282,80 @@ private struct StudioVideoSurface:UIViewRepresentable{
     func updateUIView(_ view:StudioPlayerSurface,context:Context){if view.playerLayer.player !== player{view.playerLayer.player=player}}
     static func dismantleUIView(_ view:StudioPlayerSurface,coordinator:()){view.playerLayer.player=nil}
 }
+// One local audio signal path: player node -> EQ -> time pitch -> mixer.
+@MainActor private final class StudioEqualizedAudio{
+    let engine=AVAudioEngine()
+    let node=AVAudioPlayerNode()
+    let equalizer=AVAudioUnitEQ(numberOfBands:3)
+    let pitch=AVAudioUnitTimePitch()
+    let file:AVAudioFile
+    let sampleRate:Double
+    let length:Double
+    private var generation=0
+    private var scheduled=false
+    private var anchor=0.0
+    private var saved=0.0
+    var onEnd:(()->Void)?
+    init(url:URL)throws{
+        file=try AVAudioFile(forReading:url)
+        let format=file.processingFormat
+        sampleRate=format.sampleRate
+        guard sampleRate>=8000,sampleRate<=192000,format.channelCount>=1,format.channelCount<=2,file.length>0,file.length<=Int64(UInt32.max) else{throw StudioError.unsupported}
+        length=Double(file.length)/sampleRate
+        engine.attach(node);engine.attach(equalizer);engine.attach(pitch)
+        engine.connect(node,to:equalizer,format:format)
+        engine.connect(equalizer,to:pitch,format:format)
+        engine.connect(pitch,to:engine.mainMixerNode,format:format)
+        let frequencies:[Float]=[125,1000,6000]
+        let types:[AVAudioUnitEQFilterType]=[.lowShelf,.parametric,.highShelf]
+        for index in 0..<3{
+            let band=equalizer.bands[index]
+            band.filterType=types[index];band.frequency=min(frequencies[index],Float(sampleRate*0.42));band.bandwidth=1;band.gain=0;band.bypass=false
+        }
+    }
+    func configure(gains:[Double],speed:Double,volume:Double,muted:Bool){
+        let values=AudioEqualizerPolicy.gains(gains)
+        equalizer.globalGain=Float(AudioEqualizerPolicy.headroom(values))
+        for index in 0..<3{equalizer.bands[index].gain=Float(values[index])}
+        pitch.rate=Float(min(2,max(0.5,speed)))
+        node.volume=muted ? 0:Float(min(1,max(0,volume)))
+    }
+    var position:Double{
+        if node.isPlaying,let time=node.lastRenderTime,let pt=node.playerTime(forNodeTime:time),pt.sampleRate>0{
+            return min(length,max(0,anchor+Double(pt.sampleTime)/pt.sampleRate))
+        }
+        return saved
+    }
+    private func schedule(_ seconds:Double){
+        generation+=1
+        let token=generation
+        node.stop();scheduled=false
+        let start=AVAudioFramePosition(min(Double(file.length-1),max(0,seconds*sampleRate)))
+        anchor=Double(start)/sampleRate;saved=anchor
+        let count=AVAudioFrameCount(file.length-start)
+        node.scheduleSegment(file,startingFrame:start,frameCount:count,at:nil,completionCallbackType:.dataPlayedBack){[weak self] _ in
+            Task{@MainActor [weak self] in
+                guard let self=self,self.generation==token,self.scheduled else{return}
+                self.generation+=1;self.scheduled=false;self.node.stop();self.saved=0
+                self.onEnd?()
+            }
+        }
+        scheduled=true
+    }
+    func play()throws{
+        if !engine.isRunning{try engine.start()}
+        if !scheduled{schedule(saved)}
+        if !node.isPlaying{node.play()}
+    }
+    func pause(){if node.isPlaying{saved=position;node.pause()}}
+    func seek(_ seconds:Double,playing:Bool)throws{
+        schedule(seconds)
+        if playing{try play()}
+    }
+    func dispose(){
+        generation+=1;scheduled=false;onEnd=nil;node.stop();engine.stop()
+    }
+}
 struct NativeMediaPresentation:View{
     @ObservedObject var library:StudioLibrary
     let item:StudioItem
@@ -238,19 +371,31 @@ struct NativeMediaPresentation:View{
     @State private var controls=true
     @State private var error=false
     @State private var levels=AudioSpectrum.silent
+    @State private var mediaTitle=""
+    @State private var artist=""
+    @State private var artwork:UIImage?
+    @State private var eqAudio:StudioEqualizedAudio?
+    @State private var audioSetup=false
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
     init(library:StudioLibrary,item:StudioItem,url:URL,fullScreen:Bool=false){
         self.library=library;self.item=item;self.url=url;self.fullScreen=fullScreen
         _player=State(initialValue:AVPlayer(url:url))
     }
-    private func seek(_ value:Double){position=min(length,max(0,value));player.seek(to:CMTime(seconds:position,preferredTimescale:600))}
+    private func seek(_ value:Double){
+        position=min(length,max(0,value))
+        if let audio=eqAudio{do{try audio.seek(position,playing:library.playing && phase == .active)}catch{error=true;library.playing=false;library.previewFailed(item)}}
+        else{player.seek(to:CMTime(seconds:position,preferredTimescale:600))}
+    }
     private var prefs:PlaybackPreferences{library.preferences(item)}
     private var isAudio:Bool{item.kind == .audio}
     private func time(_ value:Double)->String {let s=Int(max(0,value.isFinite ? min(value,999999):0));return String(format:"%02d:%02d",s/60,s%60)}
     var transport:some View{
         VStack(spacing:8){
-            HStack{Text(item.name).font(.headline).lineLimit(2);Spacer();Button{preferences=true}label:{Image(systemName:isAudio ? "sparkles":"slider.horizontal.3").frame(width:44,height:44)}.accessibilityLabel(isAudio ? "Audio and visual preferences":"Video playback preferences")}
+            HStack{
+                if let artwork=artwork,isAudio{Image(uiImage:artwork).resizable().scaledToFill().frame(width:40,height:40).clipShape(RoundedRectangle(cornerRadius:7)).accessibilityHidden(true)}
+                VStack(alignment:.leading){Text(mediaTitle.isEmpty ? item.name:mediaTitle).font(.headline).lineLimit(2);if !artist.isEmpty{Text(artist).font(.caption).lineLimit(1)}}
+                Spacer();Button{preferences=true}label:{Image(systemName:isAudio ? "sparkles":"slider.horizontal.3").frame(width:44,height:44)}.accessibilityLabel(isAudio ? "Audio and visual preferences":"Video playback preferences")}
             Slider(value:Binding(get:{position},set:{seek($0)}),in:0...max(1,length)).disabled(length<=0).accessibilityLabel("Playback position")
             HStack{Text(time(position));Spacer();Text(time(length))}.font(.caption.monospacedDigit())
             PlaybackTransport(library:library,item:item,ready:ready)
@@ -259,6 +404,14 @@ struct NativeMediaPresentation:View{
                 Button{muted.toggle()}label:{Image(systemName:muted ? "speaker.slash.fill":"speaker.wave.2.fill").frame(minWidth:44,minHeight:44)}.accessibilityLabel(muted ? "Unmute":"Mute")
                 Slider(value:$volume,in:0...1){Text("Volume")}.accessibilityLabel("Volume")
                 Button{seek(position+10)}label:{Image(systemName:"goforward.10").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Forward ten seconds")
+            }
+            if isAudio{
+                Text(audioSetup && eqAudio == nil ? "Equaliser unavailable for this file":"Three-band equaliser").font(.caption).foregroundStyle(.secondary)
+                Menu{
+                    ForEach([0,15,30,60,90,120,180],id:\.self){minutes in
+                        Button(minutes==0 ? "Off":"\(minutes) min"){library.setSleepTimer(minutes)}
+                    }
+                }label:{Label(library.sleepMinutes>0 ? "Timer · \(library.sleepMinutes) min":"Sleep timer",systemImage:"moon.zzz").frame(minHeight:44)}
             }
             if error{Text("This file cannot be played by the device decoder.").font(.caption)}
         }.padding(14)
@@ -279,21 +432,49 @@ struct NativeMediaPresentation:View{
             }
         }
         .task(id:url){
-            
-            if let d=try? await player.currentItem?.asset.load(.duration),d.seconds.isFinite{length=max(0,d.seconds)}
+            if isAudio{
+                if let audio=try? StudioEqualizedAudio(url:url){
+                    eqAudio=audio;length=audio.length;ready=true
+                    audio.onEnd={[weak library] in
+                        guard let library=library,library.selected?.id==item.id else{return}
+                        library.advance(1,automatic:true)
+                    }
+                    library.markPreviewed(item)
+                }
+                audioSetup=true
+            }
+            if let asset=player.currentItem?.asset{
+                if eqAudio==nil,let d=try? await asset.load(.duration),d.seconds.isFinite{length=max(0,d.seconds)}
+                if isAudio,let metadata=try? await asset.load(.commonMetadata){
+                    for entry in metadata{
+                        if entry.commonKey == .commonKeyTitle,let value=try? await entry.load(.stringValue){mediaTitle=String(value.prefix(120))}
+                        if entry.commonKey == .commonKeyArtist,let value=try? await entry.load(.stringValue){artist=String(value.prefix(120))}
+                        if entry.commonKey == .commonKeyArtwork,let data=try? await entry.load(.dataValue),data.count<=4_000_000,let source=CGImageSourceCreateWithData(data as CFData,nil),let image=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceThumbnailMaxPixelSize:160] as CFDictionary){artwork=UIImage(cgImage:image)}
+                    }
+                }
+            }
         }
         .task(id:library.playing && isAudio && !reduced){
             guard library.playing,isAudio,!reduced else{return}
             while !Task.isCancelled{levels=await AudioSpectrum.analyse(url,position:position);do{try await Task.sleep(for:.milliseconds(500))}catch{return}}
         }
-        .task(id:library.playing){
-            if library.playing && !library.automaticPreparing && phase == .active{player.playImmediately(atRate:Float(prefs.speed))}else{player.pause()}
+        .task(id:"\(library.playing)-\(ready)-\(audioSetup)-\(library.automaticPreparing)-\(phase)-\(prefs.eqGains)-\(prefs.speed)-\(volume)-\(muted)"){
+            let shouldPlay=library.playing && ready && !library.automaticPreparing && phase == .active
+            if let audio=eqAudio{
+                player.pause()
+                audio.configure(gains:prefs.eqGains,speed:prefs.speed,volume:volume,muted:muted)
+                do{if shouldPlay{try audio.play()}else{audio.pause()}}
+                catch{error=true;ready=false;library.playing=false;library.previewFailed(item);return}
+            }else if shouldPlay && (!isAudio || audioSetup){player.playImmediately(atRate:Float(prefs.speed))}
+            else{player.pause()}
             while !Task.isCancelled{
                 do{try await Task.sleep(for:.milliseconds(150))}catch{return}
+                if let audio=eqAudio{position=audio.position;continue}
+                if isAudio && !audioSetup{continue}
                 let seconds=player.currentTime().seconds
                 if seconds.isFinite{position=max(0,seconds)}
                 if player.currentItem?.status == .readyToPlay{ready=true;library.markPreviewed(item)}
-                if player.currentItem?.status == .failed{error=true;library.playing=false;library.previewFailed(item);return}
+                if player.currentItem?.status == .failed{ready=false;error=true;library.playing=false;library.previewFailed(item);return}
             }
         }
         .task(id:"\(controls)-\(library.playing)-\(fullScreen)-\(prefs.autoHide)-\(preferences)"){
@@ -303,12 +484,13 @@ struct NativeMediaPresentation:View{
         }
         .onChange(of:volume){_,v in player.volume=Float(v)}
         .onChange(of:muted){_,v in player.isMuted=v}
-        .onChange(of:prefs.speed){_,v in if library.playing{player.rate=Float(v)}}
-        .onChange(of:phase){_,v in if v != .active{player.pause();library.playing=false}}
+        .onChange(of:prefs.speed){_,v in if library.playing && eqAudio==nil{player.rate=Float(v)}}
+        .onChange(of:phase){_,v in if v != .active{eqAudio?.pause();player.pause();library.playing=false}}
+        .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){_ in eqAudio?.pause();player.pause();library.playing=false}
         .onReceive(NotificationCenter.default.publisher(for:.AVPlayerItemDidPlayToEndTime)){note in
-            if let ended=note.object as? AVPlayerItem,ended === player.currentItem{library.advance(1,automatic:true);if !library.playing{seek(0)}}
+            if eqAudio==nil,let ended=note.object as? AVPlayerItem,ended === player.currentItem,library.selected?.id==item.id{library.advance(1,automatic:true);if !library.playing{seek(0)}}
         }
-        .onDisappear{player.pause()}
+        .onDisappear{eqAudio?.dispose();player.pause()}
         .sheet(isPresented:$preferences){PlaybackPreferencesSheet(library:library,kind:item.kind,item:item).presentationDetents([.medium,.large])}
     }
 }

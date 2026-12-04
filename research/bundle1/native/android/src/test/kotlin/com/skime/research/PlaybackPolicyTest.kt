@@ -58,6 +58,31 @@ class PlaybackPolicyTest {
   assertNull(PlaybackPolicy.groupNext(mixed,2,"Off",true,setOf(0,2,7)))
   assertTrue(PlaybackPolicy.groupNext(mixed,2,"All",true,setOf(0,2,7)) in listOf(0,7))
  }
+ @Test fun motionAndTimer(){
+  for(style in listOf("None","Crossfade","Slide","Dissolve","Zoom","3D","invalid")){
+   for(progress in listOf(0f,.25f,.5f,1f,-1f,2f,Float.NaN)){
+    val f=PresentationMotion.frame(style,progress,false)
+    assertTrue(f.opacity in 0f..1f && f.scale in .90f..1f)
+    assertEquals(MotionFrame(1f,0f,1f,0f),PresentationMotion.frame(style,progress,true))
+   }
+  }
+  assertEquals(0,PresentationMotion.sleepSeconds(-1))
+  assertEquals(900,PresentationMotion.sleepSeconds(15))
+  assertEquals(10800,PresentationMotion.sleepSeconds(999))
+ }
+ @Test fun equalizerAndCompositing(){
+  assertEquals(listOf(6f,-12f,0f),AudioEqualizerPolicy.gains(listOf(9f,-18f,Float.NaN,1f)))
+  assertEquals(listOf(0f,0f,0f),AudioEqualizerPolicy.gains(emptyList()))
+  assertEquals(-9f,AudioEqualizerPolicy.headroom(listOf(6f,-4f,3f)),.001f)
+  assertEquals(0f,AudioEqualizerPolicy.headroom(listOf(-2f,-4f,-6f)),.001f)
+  assertEquals(listOf(0f,0f,0f),PlaybackPreferences().equalizer)
+  assertEquals(324,(0 until 324).map{PresentationMotion.dissolveThreshold(it)}.toSet().size)
+  assertEquals(1f,PresentationMotion.outgoingOpacity("Crossfade",.5f,false),.001f)
+  assertEquals(1f,PresentationMotion.outgoingOpacity("Dissolve",.5f,false),.001f)
+  assertEquals(0f,PresentationMotion.outgoingOpacity("Crossfade",1f,false),.001f)
+  assertEquals(0f,PresentationMotion.outgoingOpacity("Crossfade",.5f,true),.001f)
+  assertEquals(0f,PresentationMotion.outgoingOpacity("Slide",.5f,false),.001f)
+ }
  @Test fun durationAndFormats(){
   assertEquals(1.0,PlaybackPolicy.duration(0.0),0.0)
   assertEquals(3600.0,PlaybackPolicy.duration(5000.0),0.0)

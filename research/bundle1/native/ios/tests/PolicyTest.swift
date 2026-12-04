@@ -73,6 +73,33 @@ import Foundation
         precondition(PlaybackPolicy.groupNext(groups:mixed,current:0,repeatMode:"Off",shuffle:true,visited:Set([0,7]))==2)
         precondition(PlaybackPolicy.groupNext(groups:mixed,current:2,repeatMode:"Off",shuffle:true,visited:Set([0,2,7]))==nil)
         precondition(PlaybackPolicy.groupNext(groups:mixed,current:2,repeatMode:"All",shuffle:true,visited:Set([0,2,7])).map{[0,7].contains($0)}==true)
+        for style in ["None","Crossfade","Slide","Dissolve","Zoom","3D","invalid"]{
+            for progress in [0.0,0.25,0.5,1.0,-1,2,Double.nan]{
+                let f=PresentationMotion.frame(style,progress,reduced:false)
+                precondition((0...1).contains(f.opacity) && (0.9...1).contains(f.scale))
+                let r=PresentationMotion.frame(style,progress,reduced:true)
+                precondition(r.opacity==1 && r.offset==0 && r.rotation==0 && r.scale==1)
+            }
+        }
+        precondition(PresentationMotion.sleepSeconds(-1)==0 && PresentationMotion.sleepSeconds(15)==900 && PresentationMotion.sleepSeconds(999)==10800)
+        precondition(AudioEqualizerPolicy.gains([9,-18,Double.nan,1]) == [6,-12,0])
+        precondition(AudioEqualizerPolicy.gains([]) == [0,0,0])
+        precondition(AudioEqualizerPolicy.headroom([6,-4,3]) == -9)
+        precondition(AudioEqualizerPolicy.headroom([-2,-4,-6]) == 0)
+        var oldPreferences=PlaybackPreferences()
+        oldPreferences.automatic=true;oldPreferences.duration=23
+        let oldData=try! JSONEncoder().encode(oldPreferences)
+        precondition((try! JSONDecoder().decode(PlaybackPreferences.self,from:oldData)).eqGains == [0,0,0])
+        oldPreferences.equalizer=[6,-4,3]
+        let encoded=try! JSONEncoder().encode(oldPreferences)
+        let restored=try! JSONDecoder().decode(PlaybackPreferences.self,from:encoded)
+        precondition(restored.eqGains == [6,-4,3] && restored.automatic && restored.duration==23)
+        precondition(Set((0..<324).map{PresentationMotion.dissolveThreshold($0)}).count==324)
+        precondition(PresentationMotion.outgoingOpacity("Crossfade",0.5,reduced:false)==1)
+        precondition(PresentationMotion.outgoingOpacity("Dissolve",0.5,reduced:false)==1)
+        precondition(PresentationMotion.outgoingOpacity("Crossfade",1,reduced:false)==0)
+        precondition(PresentationMotion.outgoingOpacity("Crossfade",0.5,reduced:true)==0)
+        precondition(PresentationMotion.outgoingOpacity("Slide",0.5,reduced:false)==0)
         print("Swift safety, brand, document, playback and queue policy assertions passed")
     }
 }

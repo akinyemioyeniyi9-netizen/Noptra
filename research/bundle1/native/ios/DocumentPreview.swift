@@ -24,6 +24,9 @@ struct PDFPresentation:View {
     @State private var document:PDFDocument?
     @State private var page=0
     @State private var rotate=0
+    @State private var pagePicker=false
+    @State private var pageEntry=""
+    @State private var outgoing:StudioSnapshot?
     @ObservedObject var library:StudioLibrary
     let item:StudioItem
     @State private var settings=false
@@ -31,11 +34,11 @@ struct PDFPresentation:View {
     var body:some View {
         VStack(spacing:10){
             if let document=document,document.pageCount>0,!document.isLocked {
-                PDFPageSurface(document:document,page:page).rotationEffect(.degrees(Double(rotate))).frame(minHeight:240).clipped()
+                PDFPageSurface(document:document,page:page).rotationEffect(.degrees(Double(rotate))).frame(minHeight:240).clipped().modifier(StudioEntrance(style:library.preferences(item).transition,identity:item.id.uuidString+"-page-"+String(page),outgoing:outgoing))
                 HStack {
                     Button {page=max(0,page-1)} label:{Image(systemName:"chevron.left").frame(width:44,height:44)}.disabled(page==0).accessibilityLabel("Previous page")
                     Spacer()
-                    Text("Page \(page+1) of \(document.pageCount)").font(.subheadline.monospacedDigit())
+                    Button("Page \(page+1) of \(document.pageCount)"){pageEntry=String(page+1);pagePicker=true}.font(.subheadline.monospacedDigit()).frame(minHeight:44).accessibilityLabel("Choose page, current page \(page+1) of \(document.pageCount)")
                     Spacer()
                     Button {page=min(document.pageCount-1,page+1)} label:{Image(systemName:"chevron.right").frame(width:44,height:44)}.disabled(page>=document.pageCount-1).accessibilityLabel("Next page")
                 }
@@ -44,16 +47,27 @@ struct PDFPresentation:View {
                     Spacer()
                     Button{settings=true}label:{Label("Preferences",systemImage:"slider.horizontal.3")}
                 }.font(.callout)
-                PlaybackTransport(library:library,item:item)
+                PlaybackTransport(library:library,item:item,toggle:library.preferences(item).automatic)
             } else {ContentUnavailableView("PDF unavailable",systemImage:"doc.badge.ellipsis",description:Text("The file may be damaged, empty or password protected."))}
         }
         .task(id:url){document=PDFDocument(url:url);page=0;if let doc=document,!doc.isLocked,doc.pageCount>0,doc.page(at:0) != nil{library.markPreviewed(item)}else{library.previewFailed(item)}}
+        .task(id:"\(document != nil)-\(page)"){
+            if let doc=document,!doc.isLocked,let current=doc.page(at:page){
+                let thumbnail=current.thumbnail(of:CGSize(width:960,height:960),for:.mediaBox)
+                outgoing=library.recordVisual(key:item.id.uuidString+"-page-"+String(page),snapshot:.image(thumbnail))
+            }
+        }
         .sheet(isPresented:$settings){PlaybackPreferencesSheet(library:library,kind:.document,item:item)}
-        .task(id:"\(library.playing)-\(library.preferences(item).automatic)-\(library.preferences(item).duration)-\(phase)-\(settings)"){
-            guard library.playing,library.preferences(item).automatic,phase == .active,!settings else{return}
+        .alert("Go to page",isPresented:$pagePicker){
+            TextField("Page number",text:$pageEntry).keyboardType(.numberPad)
+            Button("Go"){if let value=Int(pageEntry),let doc=document,(1...doc.pageCount).contains(value){page=value-1}}
+            Button("Cancel",role:.cancel){}
+        }message:{Text("Enter a page between 1 and \(document?.pageCount ?? 1).")}
+        .task(id:"\(library.playing)-\(library.preferences(item).automatic)-\(library.preferences(item).duration)-\(phase)-\(settings)-\(pagePicker)"){
+            guard library.playing,library.preferences(item).automatic,phase == .active,!settings,!pagePicker else{return}
             while !Task.isCancelled {
                 do {try await Task.sleep(for:.seconds(PlaybackPolicy.duration(library.preferences(item).duration)))}catch{return}
-                guard let doc=document,!doc.isLocked,doc.pageCount>0 else{return}
+                guard library.selected?.id==item.id,let doc=document,!doc.isLocked,doc.pageCount>0 else{return}
                 guard page+1<doc.pageCount else{library.advance(1,automatic:true);return}
                 page+=1
             }
@@ -83,6 +97,7 @@ struct DocumentPresentation:View {
     let item:StudioItem
     @State private var settings=false
     @State private var text:String?
+    @State private var outgoing:StudioSnapshot?
     @State private var failed=false
     var body:some View {
         let ext=url.pathExtension.lowercased()
@@ -90,7 +105,7 @@ struct DocumentPresentation:View {
         else { VStack(spacing:10){
         if DocumentPolicy.textExtensions.contains(ext) {
             ScrollView([.vertical,.horizontal]){
-                if let text=text{Text(text).font(.body.monospaced()).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(10)}
+                if let text=text{Text(text).font(.body.monospaced()).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(10).modifier(StudioEntrance(style:library.preferences(item).transition,identity:item.id.uuidString,outgoing:outgoing))}
                 else if failed{Text("Text preview unavailable or exceeds 2 MB.")}
                 else{ProgressView()}
             }.frame(minHeight:200)
@@ -98,14 +113,16 @@ struct DocumentPresentation:View {
                 do {
                     let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
                     guard size>0,size<=2_000_000 else {failed=true;library.previewFailed(item);return}
-                    text=try String(contentsOf:url,encoding:.utf8);library.markPreviewed(item)
+                    let content=try String(contentsOf:url,encoding:.utf8)
+                    outgoing=library.recordVisual(key:item.id.uuidString+"-text",snapshot:.text(String(content.prefix(65536))))
+                    text=content;library.markPreviewed(item)
                 }catch{failed=true;library.previewFailed(item)}
             }
         } else if QLPreviewController.canPreview(url as NSURL) {
             VStack(alignment:.leading,spacing:8){
                 Text("System document preview · layout and animation support vary").font(.caption).foregroundStyle(.secondary)
-                QuickLookSurface(url:url).id(url).frame(minHeight:280)
-                if library.isPreviewed(item){Color.clear.frame(height:0).task{library.markPreviewed(item)}}else if !library.automaticPreparing{Button("I have reviewed this preview"){library.markPreviewed(item)}.buttonStyle(.bordered)}else{Color.clear.frame(height:0).task{library.previewFailed(item)}}
+                QuickLookSurface(url:url).id(url).frame(minHeight:280).modifier(StudioEntrance(style:library.preferences(item).transition,identity:item.id.uuidString))
+                if library.automaticPreparing{Color.clear.frame(height:0).task{library.previewFailed(item)}}else if !library.isPreviewed(item){Button("I have reviewed this preview"){library.markPreviewed(item)}.buttonStyle(.bordered)}
             }
         }else{
             VStack(spacing:12){

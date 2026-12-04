@@ -54,4 +54,40 @@ struct PlaybackPreferences:Codable,Equatable {
     var visualIntensity=0.6
     var palette=0
     var autoHide=true
+    // Optional for backward-compatible decoding of earlier preferences.
+    var equalizer:[Double]? = nil
+    var eqGains:[Double]{AudioEqualizerPolicy.gains(equalizer ?? [])}
+}
+
+struct MotionFrame { let opacity:Double; let offset:Double; let scale:Double; let rotation:Double }
+enum PresentationMotion {
+    static func frame(_ style:String, _ progress:Double, reduced:Bool)->MotionFrame {
+        let p = reduced ? 1.0 : min(1,max(0,progress.isFinite ? progress:1))
+        let q=1-p
+        switch style {
+        case "Crossfade":return MotionFrame(opacity:p,offset:0,scale:1,rotation:0)
+        case "Dissolve":return MotionFrame(opacity:p*p*(3-2*p),offset:0,scale:1,rotation:0)
+        case "Slide":return MotionFrame(opacity:p,offset:32*q,scale:1,rotation:0)
+        case "Zoom":return MotionFrame(opacity:p,offset:0,scale:0.90+0.10*p,rotation:0)
+        case "3D":return MotionFrame(opacity:p,offset:0,scale:0.96+0.04*p,rotation:18*q)
+        default:return MotionFrame(opacity:1,offset:0,scale:1,rotation:0)
+        }
+    }
+    static func sleepSeconds(_ minutes:Int)->Int { min(180,max(0,minutes))*60 }
+    static func dissolveThreshold(_ index:Int)->Double{Double(((index%324)*137+53)%324)/324.0}
+    static func outgoingOpacity(_ style:String,_ progress:Double,reduced:Bool)->Double{
+        guard !reduced,progress.isFinite,progress<1 else{return 0}
+        return style=="Crossfade" || style=="Dissolve" ? 1:0
+    }
+}
+
+enum AudioEqualizerPolicy{
+    static let labels=["Bass","Mid","Treble"]
+    static func gains(_ values:[Double])->[Double]{
+        (0..<3).map{index in
+            guard values.indices.contains(index),values[index].isFinite else{return 0}
+            return min(6,max(-12,values[index]))
+        }
+    }
+    static func headroom(_ values:[Double])->Double{ -gains(values).reduce(0){$0+max(0,$1)} }
 }

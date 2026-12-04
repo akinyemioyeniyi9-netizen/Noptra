@@ -43,11 +43,14 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
         }
     }
 }
-@Composable private fun PDFPresentation(file:File,foreground:Boolean,library:StudioLibrary,item:StudioItem){
+@Composable private fun PDFPresentation(file:File,foreground:Boolean,library:StudioLibrary,item:StudioItem,reduced:Boolean){
     var page by remember(file){mutableIntStateOf(0)}
     var count by remember(file){mutableIntStateOf(0)}
     var rotate by remember(file){mutableIntStateOf(0)}
     var zoom by remember(file){mutableFloatStateOf(1f)}
+    var choosePage by remember{mutableStateOf(false)}
+    var pageEntry by remember{mutableStateOf("")}
+    var outgoing by remember(file){mutableStateOf<StudioSnapshot?>(null)}
     val p=library.preferences(item)
     var settings by remember{mutableStateOf(false)}
     var failed by remember(file,page){mutableStateOf(false)}
@@ -57,27 +60,28 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
         value=loaded.getOrNull();failed=loaded.isFailure
         value?.let{count=it.count}
     }
-    LaunchedEffect(result,failed){if(result!=null)library.markPreviewed(item)else if(failed)library.previewFailed(item)}
+    LaunchedEffect(result,failed){val rendered=result;if(rendered!=null){outgoing=library.recordVisual(item.id+"-page-"+page,StudioSnapshot.ImageFrame(rendered.bitmap));library.markPreviewed(item)}else if(failed)library.previewFailed(item)}
     if(failed)Text("PDF unavailable: damaged, empty or password protected.")
     else if(result==null)CircularProgressIndicator()
     else{
         Box(Modifier.fillMaxWidth().heightIn(min=240.dp).horizontalScroll(rememberScrollState())){
-            Image(result!!.bitmap.asImageBitmap(),"PDF page "+(page+1),Modifier.fillMaxWidth().heightIn(max=600.dp).graphicsLayer{rotationZ=rotate.toFloat();scaleX=zoom;scaleY=zoom;clip=true},contentScale=ContentScale.Fit)
+            StudioEntrance(p.transition,item.id+"-page-"+page,reduced,outgoing){Image(result!!.bitmap.asImageBitmap(),"PDF page "+(page+1),Modifier.fillMaxWidth().heightIn(max=600.dp).graphicsLayer{rotationZ=rotate.toFloat();scaleX=zoom;scaleY=zoom;clip=true},contentScale=ContentScale.Fit)}
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             OutlinedButton(onClick={page--},enabled=page>0){Text("Previous")}
-            Text("Page "+(page+1)+" / "+count,Modifier.padding(top=12.dp))
+            TextButton(onClick={pageEntry=(page+1).toString();choosePage=true}){Text("Page "+(page+1)+" / "+count)}
             OutlinedButton(onClick={page++},enabled=page+1<count){Text("Next")}
         }
         Text("Zoom: "+String.format(java.util.Locale.ROOT,"%.1f×",zoom))
         Slider(value=zoom,onValueChange={zoom=it},valueRange=1f..3f)
         OutlinedButton(onClick={rotate=(rotate+90)%360}){Text("Rotate")}
         TextButton(onClick={settings=true}){Text("Document preferences")}
-        PlaybackTransport(library)
+        PlaybackTransport(library,toggle=p.automatic,ready=result!=null)
     }
+    if(choosePage)AlertDialog(onDismissRequest={choosePage=false},title={Text("Go to page")},text={OutlinedTextField(value=pageEntry,onValueChange={pageEntry=it.filter(Char::isDigit).take(9)},label={Text("Page 1–"+count)},singleLine=true)},confirmButton={TextButton(onClick={pageEntry.toIntOrNull()?.let{if(it in 1..count)page=it-1};choosePage=false},enabled=pageEntry.toIntOrNull()?.let{it in 1..count}==true){Text("Go")}},dismissButton={TextButton(onClick={choosePage=false}){Text("Cancel")}})
     if(settings)PlaybackPreferencesSheet(library,item.kind,item){settings=false}
-    LaunchedEffect(library.playing,p.automatic,p.duration,foreground,count,settings){
-        while(library.playing&&p.automatic&&foreground&&count>0&&!settings){
+    LaunchedEffect(library.playing,p.automatic,p.duration,foreground,count,settings,choosePage){
+        while(library.selected?.id==item.id&&library.playing&&p.automatic&&foreground&&count>0&&!settings&&!choosePage){
             delay((PlaybackPolicy.duration(p.duration)*1000).toLong())
             if(page+1<count)page++ else {library.advance(1,true);break}
         }
@@ -143,23 +147,24 @@ internal fun documentSections(file:File):List<String>{
         }
     }
 }
-@Composable internal fun DocumentPresentation(file:File,foreground:Boolean,library:StudioLibrary,item:StudioItem){
+@Composable internal fun DocumentPresentation(file:File,foreground:Boolean,library:StudioLibrary,item:StudioItem,reduced:Boolean=false){
     val context=LocalContext.current
     var error by remember(file){mutableStateOf("")}
-    if(file.extension.equals("pdf",true)){PDFPresentation(file,foreground,library,item);return}
+    if(file.extension.equals("pdf",true)){PDFPresentation(file,foreground,library,item,reduced);return}
     var loaded by remember(file){mutableStateOf(false)}
     val sections by produceState<List<String>>(emptyList(),file){
         val data=withContext(Dispatchers.IO){runCatching{documentSections(file)}}
         value=data.getOrDefault(emptyList());loaded=true
     }
     var section by remember(file){mutableIntStateOf(0)}
+    var outgoing by remember(file){mutableStateOf<StudioSnapshot?>(null)}
     var settings by remember{mutableStateOf(false)}
     val p=library.preferences(item)
-    LaunchedEffect(sections,loaded){if(loaded){if(sections.isNotEmpty())library.markPreviewed(item)else library.previewFailed(item)}}
+    LaunchedEffect(sections,loaded,section){if(loaded){val text=sections.getOrNull(section);if(text!=null){outgoing=library.recordVisual(item.id+"-section-"+section,StudioSnapshot.TextFrame(text.take(65536)));library.markPreviewed(item)}else library.previewFailed(item)}}
     if(!loaded)CircularProgressIndicator()
     else if(sections.isNotEmpty()){
         Text(if(file.extension.lowercase() in DocumentPolicy.textExtensions)"Text preview" else "Text-only extract · original layout and animations are not reproduced",style=MaterialTheme.typography.bodySmall)
-        Text(sections[section].ifBlank{"No readable text in this section"},modifier=Modifier.fillMaxWidth().heightIn(max=380.dp).verticalScroll(rememberScrollState()).padding(8.dp))
+        StudioEntrance(p.transition,item.id+"-section-"+section,reduced,outgoing){Text(sections[section].ifBlank{"No readable text in this section"},modifier=Modifier.fillMaxWidth().heightIn(max=380.dp).verticalScroll(rememberScrollState()).padding(8.dp))}
         if(sections.size>1){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                 OutlinedButton(onClick={section--},enabled=section>0){Text("Previous")}
@@ -175,11 +180,11 @@ internal fun documentSections(file:File):List<String>{
         }.onFailure{error="No compatible document viewer installed"}
     }){Text("Open original in compatible app")}
     if(error.isNotEmpty())Text(error)
-    PlaybackTransport(library,toggle=sections.isNotEmpty())
+    PlaybackTransport(library,toggle=sections.isNotEmpty()&&p.automatic,ready=sections.isNotEmpty())
     TextButton(onClick={settings=true}){Text("Document preferences")}
     if(settings)PlaybackPreferencesSheet(library,item.kind,item){settings=false}
     LaunchedEffect(library.playing,p.automatic,p.duration,foreground,sections,settings){
-        while(library.playing&&p.automatic&&foreground&&sections.isNotEmpty()&&!settings){
+        while(library.selected?.id==item.id&&library.playing&&p.automatic&&foreground&&sections.isNotEmpty()&&!settings){
             delay((PlaybackPolicy.duration(p.duration)*1000).toLong())
             if(section+1<sections.size)section++ else {library.advance(1,true);break}
         }

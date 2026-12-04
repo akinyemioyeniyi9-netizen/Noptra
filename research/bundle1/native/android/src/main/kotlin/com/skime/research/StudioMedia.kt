@@ -59,6 +59,13 @@ internal class StudioLibrary(context:Context) {
     var items by mutableStateOf(load()); private set
     var selected by mutableStateOf(items.firstOrNull{it.id==prefs.getString("selection",null)} ?: items.firstOrNull());private set
     private var previewed by mutableStateOf<Set<String>>(emptySet())
+    private var lastVisual:Pair<String,StudioSnapshot>?=null
+    fun recordVisual(key:String,snapshot:StudioSnapshot):StudioSnapshot?{
+        if(lastVisual?.first==key)return null
+        val outgoing=lastVisual?.second
+        lastVisual=key to snapshot
+        return outgoing
+    }
     private var previousPreview:StudioItem?=null
     var pendingNext by mutableStateOf<StudioItem?>(null);private set
     var confirmedNext by mutableStateOf<StudioItem?>(null);private set
@@ -67,6 +74,14 @@ internal class StudioLibrary(context:Context) {
     var automaticPreparing by mutableStateOf(false);private set
     private var resumeAfterPreview=false
     private val shuffleVisited=mutableSetOf<String>()
+    var sleepDeadline by mutableLongStateOf(0L);private set
+    var sleepMinutes by mutableIntStateOf(0);private set
+    fun setSleepTimer(minutes:Int){
+        val seconds=PresentationMotion.sleepSeconds(minutes)
+        sleepMinutes=seconds/60
+        sleepDeadline=if(seconds>0)android.os.SystemClock.elapsedRealtime()+seconds*1000L else 0L
+    }
+    fun expireSleepTimer(){if(sleepDeadline>0&&android.os.SystemClock.elapsedRealtime()>=sleepDeadline){endPresentation();message="Sleep timer ended playback."}}
     var playing by mutableStateOf(false)
     var restart by mutableIntStateOf(0)
     private var defaults by mutableStateOf(readPreferences("playback_defaults"))
@@ -76,12 +91,12 @@ internal class StudioLibrary(context:Context) {
         val json=JSONObject(prefs.getString(key,"{}") ?: "{}")
         json.keys().asSequence().associateWith{k->
             val o=json.getJSONObject(k)
-            PlaybackPreferences(o.optBoolean("automatic"),PlaybackPolicy.duration(o.optDouble("duration",10.0)),o.optString("repeat","Off"),o.optBoolean("shuffle"),o.optString("transition","Crossfade"),o.optDouble("speed",1.0).toFloat().coerceIn(.5f,2f),o.optInt("visual").coerceIn(0,11),o.optBoolean("rotate"),o.optDouble("intensity",.6).toFloat().coerceIn(0f,1f),o.optInt("palette").coerceIn(0,3),o.optBoolean("hide",true))
+            PlaybackPreferences(o.optBoolean("automatic"),PlaybackPolicy.duration(o.optDouble("duration",10.0)),o.optString("repeat","Off"),o.optBoolean("shuffle"),o.optString("transition","Crossfade"),o.optDouble("speed",1.0).toFloat().coerceIn(.5f,2f),o.optInt("visual").coerceIn(0,11),o.optBoolean("rotate"),o.optDouble("intensity",.6).toFloat().coerceIn(0f,1f),o.optInt("palette").coerceIn(0,3),o.optBoolean("hide",true),AudioEqualizerPolicy.gains((0..2).map{o.optJSONArray("equalizer")?.optDouble(it,0.0)?.toFloat() ?: 0f}))
         }
     }.getOrDefault(emptyMap())
     private fun writePreferences(key:String,values:Map<String,PlaybackPreferences>){
         val json=JSONObject()
-        values.forEach{(k,p)->json.put(k,JSONObject().put("automatic",p.automatic).put("duration",p.duration).put("repeat",p.repeatMode).put("shuffle",p.shuffle).put("transition",p.transition).put("speed",p.speed.toDouble()).put("visual",p.visual).put("rotate",p.rotateVisuals).put("intensity",p.visualIntensity.toDouble()).put("palette",p.palette).put("hide",p.autoHide))}
+        values.forEach{(k,p)->json.put(k,JSONObject().put("automatic",p.automatic).put("duration",p.duration).put("repeat",p.repeatMode).put("shuffle",p.shuffle).put("transition",p.transition).put("speed",p.speed.toDouble()).put("visual",p.visual).put("rotate",p.rotateVisuals).put("intensity",p.visualIntensity.toDouble()).put("palette",p.palette).put("hide",p.autoHide).put("equalizer",JSONArray(AudioEqualizerPolicy.gains(p.equalizer))))}
         prefs.edit().putString(key,json.toString()).apply()
     }
     fun global(kind:MediaKind)=defaults[kind.name] ?: PlaybackPreferences()
@@ -94,14 +109,15 @@ internal class StudioLibrary(context:Context) {
     private fun updateQueueSelection(item:StudioItem?){selected=item;prefs.edit().putString("selection",item?.id).apply();restart++}
     fun select(item:StudioItem){
         if(item !in items||presentationActive)return
+        if(automaticPreparing)endPresentation()
         if(pendingNext==null)previousPreview=selected
         playing=false;shuffleVisited.clear();updateQueueSelection(item);pendingNext=item
     }
     fun markPreviewed(item:StudioItem){
         if(selected?.id!=item.id||item !in items)return
         if(!presentationActive||automaticPreparing)previewed=previewed+item.id
-        if(automaticPreparing&&presentationActive){
-            automaticPreparing=false;presentationCursor=item
+        if(automaticPreparing){
+            automaticPreparing=false;if(presentationActive)presentationCursor=item
             playing=resumeAfterPreview&&preferences(item).automatic
             resumeAfterPreview=false
         }
@@ -109,27 +125,27 @@ internal class StudioLibrary(context:Context) {
     fun previewFailed(item:StudioItem){
         if(selected?.id!=item.id)return
         previewed=previewed-item.id
-        if(automaticPreparing){endPresentation();message="Next preview unavailable. Playback stopped."}
+        if(automaticPreparing||presentationActive){endPresentation();message="Preview unavailable. Playback stopped."}
     }
     private fun prepareAutomatically(item:StudioItem){
         playing=false;pendingNext=null;previousPreview=null
         automaticPreparing=true;resumeAfterPreview=true;updateQueueSelection(item)
     }
     fun isPreviewed(item:StudioItem)=PlaybackPolicy.canPresent(item.id,items.map{it.id},previewed)
-    fun confirmNext(){if(pendingNext!=null)return;val item=selected ?: return;if(!isPreviewed(item))return;confirmedNext=item;previousPreview=null}
+    fun confirmNext(){if(pendingNext!=null||automaticPreparing)return;val item=selected ?: return;if(!isPreviewed(item))return;confirmedNext=item;previousPreview=null}
     fun previewOnly(){pendingNext=null;previousPreview=null}
     fun cancelSelection(){playing=false;updateQueueSelection(previousPreview?.takeIf{it in items} ?: presentationTarget ?: items.firstOrNull());pendingNext=null;previousPreview=null}
     fun cancelNext(){confirmedNext=null}
     val presentationTarget:StudioItem?
         get()=PlaybackPolicy.presentationStart(items.map{it.id},confirmedNext?.id,presentationCursor?.id)?.let{items[it]}
     fun beginPresentation(){
-        if(pendingNext!=null)return
+        if(pendingNext!=null||automaticPreparing)return
         val target=presentationTarget ?: return
         if(!isPreviewed(target)){select(target);return}
         playing=false;pendingNext=null;confirmedNext=null;previousPreview=null
         shuffleVisited.clear();shuffleVisited.add(target.id);presentationCursor=target;updateQueueSelection(target);presentationActive=true
     }
-    fun endPresentation(){playing=false;automaticPreparing=false;resumeAfterPreview=false;presentationActive=false}
+    fun endPresentation(){setSleepTimer(0);playing=false;automaticPreparing=false;resumeAfterPreview=false;presentationActive=false}
 
     fun move(item:StudioItem,offset:Int){
         val i=items.indexOf(item);if(i<0||i+offset !in items.indices)return
@@ -141,7 +157,7 @@ internal class StudioLibrary(context:Context) {
         if(automaticPreparing||pendingNext!=null)return
         val item=selected ?: return
         val p=preferences(item)
-        if(automatic&&!p.automatic){playing=false;return}
+        if(automatic&&(!p.automatic||!playing)){playing=false;return}
         val i=items.indexOf(item)
         val override=confirmedNext?.let{items.indexOf(it)}?.takeIf{it>=0}
         val next=if(presentationActive&&direction>0&&override!=null){confirmedNext=null;override}else if(automatic){
@@ -156,9 +172,8 @@ internal class StudioLibrary(context:Context) {
         } else PlaybackPolicy.nextIndex(items.size,i,direction,"Off",false)
         if(next==null){playing=false;return}
         val target=items[next]
-        if(presentationActive&&automatic){prepareAutomatically(target);return}
-        if(!automatic){endPresentation();select(target);return}
-        updateQueueSelection(target);pendingNext=null;previousPreview=null;if(presentationActive)presentationCursor=selected;if(automatic&&selected?.kind==MediaKind.YOUTUBE)playing=false
+        if(automatic){prepareAutomatically(target);return}
+        endPresentation();select(target)
     }
     var message by mutableStateOf("")
     private fun load():List<StudioItem> = runCatching {
@@ -230,7 +245,7 @@ internal class StudioLibrary(context:Context) {
         persist(queueWith(item));if(selected==null)updateQueueSelection(item);message=""
     }
     fun remove(item:StudioItem){
-        try{val index=items.indexOf(item);if(index<0)return;persist(items.filter{it.id!=item.id});if(selected?.id==item.id){endPresentation();updateQueueSelection(items.getOrNull(index.coerceAtMost(items.lastIndex)))};if(pendingNext?.id==item.id)pendingNext=null;if(confirmedNext?.id==item.id)confirmedNext=null;if(presentationCursor?.id==item.id)presentationCursor=items.getOrNull(index.coerceAtMost(items.lastIndex));previewed=previewed-item.id;reset(item);file(item)?.let{if(it.exists()&&!it.delete())message="Removed from queue; local copy cleanup failed"}}catch(e:Exception){message=e.message.orEmpty()}
+        try{val index=items.indexOf(item);if(index<0)return;persist(items.filter{it.id!=item.id});if(selected?.id==item.id){endPresentation();updateQueueSelection(items.getOrNull(index.coerceAtMost(items.lastIndex)))};if(pendingNext?.id==item.id)pendingNext=null;if(confirmedNext?.id==item.id)confirmedNext=null;if(presentationCursor?.id==item.id)presentationCursor=items.getOrNull(index.coerceAtMost(items.lastIndex));previewed=previewed-item.id;lastVisual=null;reset(item);file(item)?.let{if(it.exists()&&!it.delete())message="Removed from queue; local copy cleanup failed"}}catch(e:Exception){message=e.message.orEmpty()}
     }
 }
 
@@ -240,7 +255,7 @@ internal class StudioLibrary(context:Context) {
         when(item.kind){
             MediaKind.PHOTO -> library.file(item)?.let{ImagePresentation(it,item,library,foreground,fullScreen,reduced)} ?: Text("Photo unavailable")
             MediaKind.VIDEO,MediaKind.AUDIO -> library.file(item)?.let{NativeMediaPresentation(it,item,library,foreground,fullScreen,reduced)} ?: Text("Media unavailable")
-            MediaKind.DOCUMENT -> library.file(item)?.let{DocumentPresentation(it,foreground,library,item)} ?: Text("Document unavailable")
+            MediaKind.DOCUMENT -> library.file(item)?.let{DocumentPresentation(it,foreground,library,item,reduced)} ?: Text("Document unavailable")
             MediaKind.YOUTUBE -> {
                 Text("External player · advance manually when finished.")
                 Button(onClick={
@@ -276,6 +291,9 @@ internal class StudioLibrary(context:Context) {
         if(uris.isNotEmpty()){busy=true;scope.launch{try{uris.forEach{uri->try{library.addFile(uri)}catch(e:Exception){library.message=e.message ?: "Import failed"}}}finally{busy=false}}}
     }
     LaunchedEffect(library.presentationActive){if(!library.presentationActive)presenting=false}
+    LaunchedEffect(library.sleepDeadline){
+        if(library.sleepDeadline>0){kotlinx.coroutines.delay((library.sleepDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0));library.expireSleepTimer()}
+    }
     LaunchedEffect(library.automaticPreparing,library.restart){if(library.automaticPreparing){kotlinx.coroutines.delay(30000);if(library.automaticPreparing)library.selected?.let{library.previewFailed(it)}}}
     val selected=library.selected
     if(selected!=null){

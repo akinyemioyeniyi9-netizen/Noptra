@@ -38,4 +38,32 @@ internal object PlaybackPolicy {
     }
     fun duration(value:Double)=if(value.isFinite())value.coerceIn(1.0,3600.0)else 10.0
 }
-internal data class PlaybackPreferences(val automatic:Boolean=false,val duration:Double=10.0,val repeatMode:String="Off",val shuffle:Boolean=false,val transition:String="Crossfade",val speed:Float=1f,val visual:Int=0,val rotateVisuals:Boolean=false,val visualIntensity:Float=.6f,val palette:Int=0,val autoHide:Boolean=true)
+internal data class PlaybackPreferences(val automatic:Boolean=false,val duration:Double=10.0,val repeatMode:String="Off",val shuffle:Boolean=false,val transition:String="Crossfade",val speed:Float=1f,val visual:Int=0,val rotateVisuals:Boolean=false,val visualIntensity:Float=.6f,val palette:Int=0,val autoHide:Boolean=true,val equalizer:List<Float> = listOf(0f,0f,0f))
+
+internal data class MotionFrame(val opacity:Float,val offset:Float,val scale:Float,val rotation:Float)
+internal object PresentationMotion {
+    fun frame(style:String,progress:Float,reduced:Boolean):MotionFrame {
+        val p=if(reduced||!progress.isFinite())1f else progress.coerceIn(0f,1f)
+        val q=1-p
+        return when(style){
+            "Crossfade"->MotionFrame(p,0f,1f,0f)
+            "Dissolve"->MotionFrame(p*p*(3-2*p),0f,1f,0f)
+            "Slide"->MotionFrame(p,32*q,1f,0f)
+            "Zoom"->MotionFrame(p,0f,.90f+.10f*p,0f)
+            "3D"->MotionFrame(p,0f,.96f+.04f*p,18*q)
+            else->MotionFrame(1f,0f,1f,0f)
+        }
+    }
+    fun sleepSeconds(minutes:Int)=minutes.coerceIn(0,180)*60
+    fun dissolveThreshold(index:Int)=((index%324)*137+53)%324/324f
+    fun outgoingOpacity(style:String,progress:Float,reduced:Boolean):Float{
+        if(reduced||!progress.isFinite()||progress>=1f)return 0f
+        return if(style=="Crossfade"||style=="Dissolve")1f else 0f
+    }
+}
+
+internal object AudioEqualizerPolicy{
+    val labels=listOf("Bass","Mid","Treble")
+    fun gains(values:List<Float>)=(0..2).map{index->values.getOrNull(index)?.takeIf{it.isFinite()}?.coerceIn(-12f,6f) ?: 0f}
+    fun headroom(values:List<Float>)=-gains(values).map{it.coerceAtLeast(0f)}.sum()
+}
