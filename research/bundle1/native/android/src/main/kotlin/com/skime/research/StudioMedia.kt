@@ -82,8 +82,8 @@ internal class StudioLibrary(context:Context) {
         else{overrides=overrides+(item.id to value);writePreferences("playback_overrides",overrides)}
     }
     fun reset(item:StudioItem){overrides=overrides-item.id;writePreferences("playback_overrides",overrides)}
-    private fun setSelected(item:StudioItem?){selected=item;prefs.edit().putString("selection",item?.id).apply();restart++}
-    fun select(item:StudioItem){playing=false;setSelected(item)}
+    private fun updateQueueSelection(item:StudioItem?){selected=item;prefs.edit().putString("selection",item?.id).apply();restart++}
+    fun select(item:StudioItem){playing=false;updateQueueSelection(item)}
     fun move(item:StudioItem,offset:Int){
         val i=items.indexOf(item);if(i<0||i+offset !in items.indices)return
         val next=items.toMutableList();java.util.Collections.swap(next,i,i+offset)
@@ -96,7 +96,7 @@ internal class StudioLibrary(context:Context) {
         val i=items.indexOf(item)
         val next=if(p.shuffle&&direction>0&&!(automatic&&p.repeatMode=="One")&&items.size>1)items.indices.filter{it!=i}.random() else PlaybackPolicy.nextIndex(items.size,i,direction,p.repeatMode,automatic)
         if(next==null){playing=false;return}
-        setSelected(items[next]);if(automatic&&selected?.kind==MediaKind.YOUTUBE)playing=false
+        updateQueueSelection(items[next]);if(automatic&&selected?.kind==MediaKind.YOUTUBE)playing=false
     }
     var message by mutableStateOf("")
     private fun load():List<StudioItem> = runCatching {
@@ -154,15 +154,15 @@ internal class StudioLibrary(context:Context) {
                 StudioItem(id,displayName.take(120).ifBlank{kind.name.lowercase().replaceFirstChar{it.uppercase()}},kind,dest.name)
             }catch(e:Exception){dest.delete();throw e}
         }
-        try { persist(items+item);if(selected==null)setSelected(item);message="" }catch(e:Exception){file(item)?.delete();throw e}
+        try { persist(items+item);if(selected==null)updateQueueSelection(item);message="" }catch(e:Exception){file(item)?.delete();throw e}
     }
     fun addLink(input:String) {
         val url=VideoLinks.canonical(input) ?: error("Enter a valid YouTube video link")
         val item=StudioItem(UUID.randomUUID().toString(),"YouTube video",MediaKind.YOUTUBE,url)
-        persist(items+item);if(selected==null)setSelected(item);message=""
+        persist(items+item);if(selected==null)updateQueueSelection(item);message=""
     }
     fun remove(item:StudioItem){
-        try{persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;setSelected(items.firstOrNull())};reset(item);file(item)?.delete()}catch(e:Exception){message=e.message.orEmpty()}
+        try{persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;updateQueueSelection(items.firstOrNull())};reset(item);file(item)?.delete()}catch(e:Exception){message=e.message.orEmpty()}
     }
 }
 
