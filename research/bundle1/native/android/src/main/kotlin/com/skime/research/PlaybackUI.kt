@@ -1,7 +1,10 @@
 package com.skime.research
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.MediaPlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import android.media.audiofx.Equalizer
 import android.media.audiofx.AudioEffect
 import android.view.SurfaceView
@@ -259,7 +262,8 @@ internal sealed interface StudioSnapshot{
     val audio=item.kind==MediaKind.AUDIO
     val fixture=auditFixtureRoute(LocalContext.current)
     val p=library.preferences(item)
-    var player by remember(file){mutableStateOf<MediaPlayer?>(null)}
+    val appContext=LocalContext.current.applicationContext
+    var player by remember(file){mutableStateOf<ExoPlayer?>(null)}
     var videoHolder by remember(file){mutableStateOf<android.view.SurfaceHolder?>(null)}
     var videoRendered by remember(file){mutableStateOf(false)}
     var appliedSpeed by remember(file){mutableFloatStateOf(1f)}
@@ -302,42 +306,46 @@ internal sealed interface StudioSnapshot{
         }
     }
     DisposableEffect(file,videoHolder){
-        // A video-only source must have a live output surface before native preparation.
+        // A video source must have a live output surface before the player is bound to it.
         // Bind it once per surface lifetime, not on each Compose recomposition.
         val holder=videoHolder
         if(!audio&&(holder==null||!holder.surface.isValid)){
             onDispose{}
         }else{
-        val mp=MediaPlayer()
+        val exo=ExoPlayer.Builder(appContext).build()
         ready=false;error=false;videoRendered=false;appliedSpeed=1f
         try{
-            mp.setDataSource(file.path)
-            if(!audio)mp.setDisplay(holder)
-            mp.setOnPreparedListener{
-                if(player!==it)return@setOnPreparedListener
-                if(fixture!=null)android.util.Log.i("SkimeAudit","Media prepared: "+item.kind+" duration="+it.duration)
-                if(audio){
-                    equalizer=runCatching{if(it.audioSessionId>0)Equalizer(0,it.audioSessionId)else null}.getOrNull()
-                    eqAvailable=equalizer!=null
+            exo.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(file)))
+            if(!audio)exo.setVideoSurfaceHolder(holder)
+            exo.addListener(object:Player.Listener{
+                override fun onPlaybackStateChanged(state:Int){
+                    if(player!==exo)return
+                    if(state==Player.STATE_READY&&!ready){
+                        if(fixture!=null)android.util.Log.i("SkimeAudit","Media prepared: "+item.kind+" duration="+exo.duration)
+                        if(audio){
+                            equalizer=runCatching{if(exo.audioSessionId>0)Equalizer(0,exo.audioSessionId)else null}.getOrNull()
+                            eqAvailable=equalizer!=null
+                        }
+                        ready=true;length=exo.duration.coerceAtLeast(0L).toFloat();library.markPreviewed(item)
+                    }
+                    if(state==Player.STATE_ENDED&&library.selected?.id==item.id){
+                        library.advance(1,true)
+                        if(!library.playing)runCatching{exo.seekTo(0L)}
+                    }
                 }
-                ready=true;length=it.duration.coerceAtLeast(0).toFloat();library.markPreviewed(item)
-            }
-            mp.setOnCompletionListener{if(library.selected?.id==item.id){library.advance(1,true);if(!library.playing)runCatching{it.seekTo(0)}}}
-            mp.setOnInfoListener{source,what,_->
-                if(source===player&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
+                override fun onRenderedFirstFrame(){
+                    if(player!==exo)return
                     videoRendered=true
                     if(fixture!=null)android.util.Log.i("SkimeAudit","Video first frame rendered")
                 }
-                false
-            }
-            mp.setOnErrorListener{source,what,extra->
-                if(fixture!=null)android.util.Log.e("SkimeAudit","Media decoder error "+what+"/"+extra)
-                if(source===player){ready=false;error=true;library.playing=false;library.previewFailed(item)}
-                true
-            }
-            player=mp;mp.prepareAsync()
+                override fun onPlayerError(failure:PlaybackException){
+                    if(fixture!=null)android.util.Log.e("SkimeAudit","Media decoder error "+failure.errorCodeName)
+                    if(player===exo){ready=false;error=true;library.playing=false;library.previewFailed(item)}
+                }
+            })
+            player=exo;exo.prepare()
         }catch(e:Exception){if(fixture!=null)android.util.Log.e("SkimeAudit","Media preparation failed",e);error=true;library.playing=false;library.previewFailed(item)}
-        onDispose{runCatching{equalizer?.release()};equalizer=null;runCatching{mp.release()};if(player===mp)player=null;ready=false}
+        onDispose{runCatching{equalizer?.release()};equalizer=null;runCatching{exo.release()};if(player===exo)player=null;ready=false}
         }
     }
     LaunchedEffect(ready,library.playing,library.automaticPreparing,foreground,p.speed,volume,muted,p.equalizer){
@@ -367,13 +375,13 @@ internal sealed interface StudioSnapshot{
                 }
                 val reserve=if(applied)Math.pow(10.0,AudioEqualizerPolicy.headroom(bands)/20.0).toFloat() else 1f
                 val gain=if(muted)0f else volume*reserve
-                mp.setVolume(gain,gain)
+                mp.volume=gain.coerceIn(0f,1f)
                 if(library.playing&&!library.automaticPreparing&&foreground){
-                    if(!mp.isPlaying)mp.start()
-                    // Do not reconfigure the native playback clock for normal-speed media.
-                    if(appliedSpeed!=p.speed){mp.playbackParams=mp.playbackParams.setSpeed(p.speed);appliedSpeed=p.speed}
+                    mp.playWhenReady=true
+                    // Do not reconfigure the playback clock for normal-speed media.
+                    if(appliedSpeed!=p.speed){mp.setPlaybackSpeed(p.speed);appliedSpeed=p.speed}
                     if(fixture!=null)android.util.Log.i("SkimeAudit","Media start: "+item.kind+" speed="+p.speed)
-                }else if(mp.isPlaying)mp.pause()
+                }else mp.playWhenReady=false
             }.onFailure{if(fixture!=null)android.util.Log.e("SkimeAudit","Media playback failed",it);ready=false;error=true;library.playing=false;library.previewFailed(item)}
             while(true){
                 position=runCatching{mp.currentPosition.toFloat()}.getOrDefault(0f)
@@ -385,7 +393,7 @@ internal sealed interface StudioSnapshot{
             }
         }
     }
-    fun seek(value:Float){if(ready){position=value.coerceIn(0f,length);runCatching{player?.seekTo(position.toInt())}}}
+    fun seek(value:Float){if(ready){position=value.coerceIn(0f,length);runCatching{player?.seekTo(position.toLong())}}}
     fun format(ms:Float):String{val sec=(ms/1000).toInt().coerceAtLeast(0);return String.format(java.util.Locale.ROOT,"%02d:%02d",sec/60,sec%60)}
     val transport:@Composable ()->Unit={
         Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
