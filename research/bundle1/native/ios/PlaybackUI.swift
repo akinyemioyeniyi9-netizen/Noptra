@@ -369,7 +369,7 @@ struct NativeMediaPresentation:View{
     @State private var ready=false
     @State private var preferences=false
     @State private var controls=true
-    @State private var error=false
+    @State private var playbackFailed=false
     @State private var levels=AudioSpectrum.silent
     @State private var mediaTitle=""
     @State private var artist=""
@@ -384,13 +384,27 @@ struct NativeMediaPresentation:View{
     }
     private func seek(_ value:Double){
         position=min(length,max(0,value))
-        if let audio=eqAudio{do{try audio.seek(position,playing:library.playing && phase == .active)}catch{error=true;library.playing=false;library.previewFailed(item)}}
+        if let audio=eqAudio{do{try audio.seek(position,playing:library.playing && phase == .active)}catch{playbackFailed=true;library.playing=false;library.previewFailed(item)}}
         else{player.seek(to:CMTime(seconds:position,preferredTimescale:600))}
     }
     private var prefs:PlaybackPreferences{library.preferences(item)}
     private var isAudio:Bool{item.kind == .audio}
     private func time(_ value:Double)->String {let s=Int(max(0,value.isFinite ? min(value,999999):0));return String(format:"%02d:%02d",s/60,s%60)}
-    var transport:some View{
+    private struct PlaybackTaskKey:Equatable{
+        let playing:Bool
+        let ready:Bool
+        let audioSetup:Bool
+        let preparing:Bool
+        let phase:ScenePhase
+        let gains:[Double]
+        let speed:Double
+        let volume:Double
+        let muted:Bool
+    }
+    private var playbackTaskKey:PlaybackTaskKey{
+        PlaybackTaskKey(playing:library.playing,ready:ready,audioSetup:audioSetup,preparing:library.automaticPreparing,phase:phase,gains:prefs.eqGains,speed:prefs.speed,volume:volume,muted:muted)
+    }
+    private var transport:some View{
         VStack(spacing:8){
             HStack{
                 if let artwork=artwork,isAudio{Image(uiImage:artwork).resizable().scaledToFill().frame(width:40,height:40).clipShape(RoundedRectangle(cornerRadius:7)).accessibilityHidden(true)}
@@ -413,70 +427,108 @@ struct NativeMediaPresentation:View{
                     }
                 }label:{Label(library.sleepMinutes>0 ? "Timer · \(library.sleepMinutes) min":"Sleep timer",systemImage:"moon.zzz").frame(minHeight:44)}
             }
-            if error{Text("This file cannot be played by the device decoder.").font(.caption)}
+            if playbackFailed{Text("This file cannot be played by the device decoder.").font(.caption)}
         }.padding(14)
     }
+    private var showControlsButton:some View{
+        VStack{
+            HStack{
+                Spacer()
+                Button{controls=true}label:{
+                    Image(systemName:"ellipsis.circle.fill").font(.title2).foregroundStyle(.white).padding(12)
+                }.accessibilityLabel("Show playback controls")
+            }
+            Spacer()
+        }
+    }
+    private var audioSurface:some View{
+        ZStack(alignment:.bottom){
+            AudioVisualCanvas(prefs:prefs,levels:levels,playing:library.playing,reduced:reduced)
+                .frame(minHeight:fullScreen ? 420:360)
+                .accessibilityHidden(true)
+            if controls || !fullScreen || !prefs.autoHide{
+                transport
+                    .background(LinearGradient(colors:[Color.clear,Color.black.opacity(0.88),Color.black],startPoint:.top,endPoint:.bottom))
+                    .foregroundStyle(.white)
+                    .tint(.cyan)
+            }
+            if !controls && fullScreen{showControlsButton}
+        }
+        .background(Color.black)
+        .clipShape(RoundedRectangle(cornerRadius:18))
+        .onTapGesture{controls=true}
+    }
+    private var videoSurface:some View{
+        VStack(spacing:6){
+            StudioVideoSurface(player:player).frame(minHeight:200,maxHeight:fullScreen ? .infinity:300)
+            transport
+        }
+    }
+    @ViewBuilder private var mediaSurface:some View{
+        if isAudio{audioSurface}else{videoSurface}
+    }
+    @MainActor private func prepareMedia() async{
+        if isAudio{
+            if let audio=try? StudioEqualizedAudio(url:url){
+                eqAudio=audio;length=audio.length;ready=true
+                audio.onEnd={[weak library] in
+                    guard let library=library,library.selected?.id==item.id else{return}
+                    library.advance(1,automatic:true)
+                }
+                library.markPreviewed(item)
+            }
+            audioSetup=true
+        }
+        guard let asset=player.currentItem?.asset else{return}
+        if eqAudio==nil,let d=try? await asset.load(.duration),d.seconds.isFinite{length=max(0,d.seconds)}
+        guard isAudio,let metadata=try? await asset.load(.commonMetadata) else{return}
+        for entry in metadata{
+            if Task.isCancelled{return}
+            if entry.commonKey == .commonKeyTitle,let value=try? await entry.load(.stringValue){
+                mediaTitle=String(value.prefix(120))
+            }
+            if entry.commonKey == .commonKeyArtist,let value=try? await entry.load(.stringValue){
+                artist=String(value.prefix(120))
+            }
+            if entry.commonKey == .commonKeyArtwork,
+               let data=try? await entry.load(.dataValue),data.count<=4_000_000,
+               let source=CGImageSourceCreateWithData(data as CFData,nil){
+                let options=[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceThumbnailMaxPixelSize:160] as CFDictionary
+                if let image=CGImageSourceCreateThumbnailAtIndex(source,0,options){artwork=UIImage(cgImage:image)}
+            }
+        }
+    }
+    @MainActor private func updateSpectrum() async{
+        guard library.playing,isAudio,!reduced else{return}
+        while !Task.isCancelled{
+            levels=await AudioSpectrum.analyse(url,position:position)
+            do{try await Task.sleep(for:.milliseconds(500))}catch{return}
+        }
+    }
+    @MainActor private func updatePlayback() async{
+        let shouldPlay=library.playing && ready && !library.automaticPreparing && phase == .active
+        if let audio=eqAudio{
+            player.pause()
+            audio.configure(gains:prefs.eqGains,speed:prefs.speed,volume:volume,muted:muted)
+            do{if shouldPlay{try audio.play()}else{audio.pause()}}
+            catch{playbackFailed=true;ready=false;library.playing=false;library.previewFailed(item);return}
+        }else if shouldPlay && (!isAudio || audioSetup){player.playImmediately(atRate:Float(prefs.speed))}
+        else{player.pause()}
+        while !Task.isCancelled{
+            do{try await Task.sleep(for:.milliseconds(150))}catch{return}
+            if let audio=eqAudio{position=audio.position;continue}
+            if isAudio && !audioSetup{continue}
+            let seconds=player.currentTime().seconds
+            if seconds.isFinite{position=max(0,seconds)}
+            if player.currentItem?.status == .readyToPlay{ready=true;library.markPreviewed(item)}
+            if player.currentItem?.status == .failed{ready=false;playbackFailed=true;library.playing=false;library.previewFailed(item);return}
+        }
+    }
     var body:some View{
-        Group{
-            if isAudio{
-                ZStack(alignment:.bottom){
-                    AudioVisualCanvas(prefs:prefs,levels:levels,playing:library.playing,reduced:reduced)
-                        .frame(minHeight:fullScreen ? 420:360).accessibilityHidden(true)
-                    if controls || !fullScreen || !prefs.autoHide{
-                        transport.background(LinearGradient(colors:[.clear,.black.opacity(0.88),.black],startPoint:.top,endPoint:.bottom)).foregroundStyle(.white).tint(.cyan)
-                    }
-                    if !controls && fullScreen{VStack{HStack{Spacer();Button{controls=true}label:{Image(systemName:"ellipsis.circle.fill").font(.title2).foregroundStyle(.white).padding(12)}.accessibilityLabel("Show playback controls")};Spacer()}}
-                }.background(.black).clipShape(RoundedRectangle(cornerRadius:18)).onTapGesture{controls=true}
-            }else{
-                VStack(spacing:6){StudioVideoSurface(player:player).frame(minHeight:200,maxHeight:fullScreen ? .infinity:300);transport}
-            }
-        }
-        .task(id:url){
-            if isAudio{
-                if let audio=try? StudioEqualizedAudio(url:url){
-                    eqAudio=audio;length=audio.length;ready=true
-                    audio.onEnd={[weak library] in
-                        guard let library=library,library.selected?.id==item.id else{return}
-                        library.advance(1,automatic:true)
-                    }
-                    library.markPreviewed(item)
-                }
-                audioSetup=true
-            }
-            if let asset=player.currentItem?.asset{
-                if eqAudio==nil,let d=try? await asset.load(.duration),d.seconds.isFinite{length=max(0,d.seconds)}
-                if isAudio,let metadata=try? await asset.load(.commonMetadata){
-                    for entry in metadata{
-                        if entry.commonKey == .commonKeyTitle,let value=try? await entry.load(.stringValue){mediaTitle=String(value.prefix(120))}
-                        if entry.commonKey == .commonKeyArtist,let value=try? await entry.load(.stringValue){artist=String(value.prefix(120))}
-                        if entry.commonKey == .commonKeyArtwork,let data=try? await entry.load(.dataValue),data.count<=4_000_000,let source=CGImageSourceCreateWithData(data as CFData,nil),let image=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceThumbnailMaxPixelSize:160] as CFDictionary){artwork=UIImage(cgImage:image)}
-                    }
-                }
-            }
-        }
-        .task(id:library.playing && isAudio && !reduced){
-            guard library.playing,isAudio,!reduced else{return}
-            while !Task.isCancelled{levels=await AudioSpectrum.analyse(url,position:position);do{try await Task.sleep(for:.milliseconds(500))}catch{return}}
-        }
-        .task(id:"\(library.playing)-\(ready)-\(audioSetup)-\(library.automaticPreparing)-\(phase)-\(prefs.eqGains)-\(prefs.speed)-\(volume)-\(muted)"){
-            let shouldPlay=library.playing && ready && !library.automaticPreparing && phase == .active
-            if let audio=eqAudio{
-                player.pause()
-                audio.configure(gains:prefs.eqGains,speed:prefs.speed,volume:volume,muted:muted)
-                do{if shouldPlay{try audio.play()}else{audio.pause()}}
-                catch{error=true;ready=false;library.playing=false;library.previewFailed(item);return}
-            }else if shouldPlay && (!isAudio || audioSetup){player.playImmediately(atRate:Float(prefs.speed))}
-            else{player.pause()}
-            while !Task.isCancelled{
-                do{try await Task.sleep(for:.milliseconds(150))}catch{return}
-                if let audio=eqAudio{position=audio.position;continue}
-                if isAudio && !audioSetup{continue}
-                let seconds=player.currentTime().seconds
-                if seconds.isFinite{position=max(0,seconds)}
-                if player.currentItem?.status == .readyToPlay{ready=true;library.markPreviewed(item)}
-                if player.currentItem?.status == .failed{ready=false;error=true;library.playing=false;library.previewFailed(item);return}
-            }
-        }
+        mediaSurface
+        .task(id:url){await prepareMedia()}
+        .task(id:library.playing && isAudio && !reduced){await updateSpectrum()}
+        .task(id:playbackTaskKey){await updatePlayback()}
         .task(id:"\(controls)-\(library.playing)-\(fullScreen)-\(prefs.autoHide)-\(preferences)"){
             guard fullScreen,isAudio,controls,library.playing,prefs.autoHide,!preferences else{return}
             do{try await Task.sleep(for:.seconds(5))}catch{return}
