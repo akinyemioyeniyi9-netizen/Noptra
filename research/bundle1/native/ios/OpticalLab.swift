@@ -27,10 +27,10 @@ import Combine
         capability = "iOS \(UIDevice.current.systemVersion) · Rear wide-angle torch: \(available ? "available" : "unavailable")\nSpatial controls: not established"
     }
     func start() {
-        guard canStart, UIApplication.shared.applicationState == .active, level.isFinite, (0.05...0.30).contains(level), let d=device else { return }
+        guard canStart, UIApplication.shared.applicationState == .active, LabPolicy.levelAllowed(level), let d=device else { return }
         guard d.isTorchAvailable, !d.isTorchActive else { status="Torch unavailable or already active elsewhere"; return }
         // Mark ownership before issuing the command so failure triggers a stop attempt.
-        engaged=true; deadline=ProcessInfo.processInfo.systemUptime+15
+        engaged=true; deadline=ProcessInfo.processInfo.systemUptime+LabPolicy.duration
         do {
             try d.lockForConfiguration()
             defer { d.unlockForConfiguration() }
@@ -47,7 +47,7 @@ import Combine
             defer { d.unlockForConfiguration() }
             d.torchMode = .off
             engaged=false; ack=false
-            cooldownUntil=ProcessInfo.processInfo.systemUptime+30; cooling=true
+            cooldownUntil=ProcessInfo.processInfo.systemUptime+LabPolicy.cooldown; cooling=true
             status="OFF command issued · "+reason
         } catch {
             status="STOP failed — use system flashlight control; stop experiment"
@@ -58,7 +58,7 @@ import Combine
         let now=ProcessInfo.processInfo.systemUptime
         if cooling && now >= cooldownUntil { cooling=false }
         if engaged {
-            if now>=deadline { stop("Time limit") }
+            if LabPolicy.expired(now:now, deadline:deadline) { stop("Time limit") }
             else if ProcessInfo.processInfo.thermalState != .nominal { stop("Thermal condition") }
             else if UIApplication.shared.applicationState != .active { stop("Application inactive") }
             else if device?.isTorchAvailable != true { stop("Torch unavailable") }

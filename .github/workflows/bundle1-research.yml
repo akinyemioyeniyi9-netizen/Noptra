@@ -25,6 +25,7 @@ jobs:
       - run: python -m pip install -r research/bundle1/requirements.txt
       - run: python -m pytest -q research/bundle1
       - run: python research/bundle1/optics.py synthetic
+      - run: python design/check_design.py
   ios-probe:
     # Proven MicroAstra Intel runner pool; avoid queued arm64 macOS allocation.
     runs-on: macos-26-intel
@@ -44,10 +45,16 @@ jobs:
         run: |
           set -euo pipefail
           src=research/bundle1/native/ios
+          swiftc "$src/LabPolicy.swift" "$src/tests/PolicyTest.swift" -o "$RUNNER_TEMP/lab-policy-test"
+          "$RUNNER_TEMP/lab-policy-test"
           mkdir -p Payload/OptovoxProbe.app
           sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
-          xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk "$sdk" -parse-as-library "$src/TorchCapability.swift" "$src/OpticalLab.swift" "$src/ProbeApp.swift" -o Payload/OptovoxProbe.app/OptovoxProbe
+          xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk "$sdk" -parse-as-library "$src/TorchCapability.swift" "$src/LabPolicy.swift" "$src/OpticalLab.swift" "$src/ProbeApp.swift" -o Payload/OptovoxProbe.app/OptovoxProbe
           cp "$src/Info.plist" Payload/OptovoxProbe.app/Info.plist
+          python3 design/generate_assets.py "$RUNNER_TEMP/Assets.xcassets"
+          xcrun actool "$RUNNER_TEMP/Assets.xcassets" --compile Payload/OptovoxProbe.app --platform iphoneos --minimum-deployment-target 17.0 --target-device iphone --app-icon AppIcon --output-partial-info-plist "$RUNNER_TEMP/assets.plist" --output-format human-readable-text
+          /usr/libexec/PlistBuddy -c "Merge $RUNNER_TEMP/assets.plist" Payload/OptovoxProbe.app/Info.plist
+          test -f Payload/OptovoxProbe.app/Assets.car
           plutil -lint Payload/OptovoxProbe.app/Info.plist
           lipo Payload/OptovoxProbe.app/OptovoxProbe -verify_arch arm64
           zip -q -r OptovoxProbe-unsigned.ipa Payload
@@ -77,7 +84,7 @@ jobs:
           curl --fail --location --silent --show-error https://services.gradle.org/distributions/gradle-8.13-bin.zip -o /tmp/gradle.zip
           echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  /tmp/gradle.zip" | sha256sum --check
           unzip -q /tmp/gradle.zip -d /tmp/optovox-gradle
-          /tmp/optovox-gradle/gradle-8.13/bin/gradle -p research/bundle1/native/android --no-daemon assembleDebug
+          /tmp/optovox-gradle/gradle-8.13/bin/gradle -p research/bundle1/native/android --no-daemon testDebugUnitTest assembleDebug
           mkdir -p artifacts
           shopt -s nullglob
           apks=(research/bundle1/native/android/build/outputs/apk/debug/*.apk)

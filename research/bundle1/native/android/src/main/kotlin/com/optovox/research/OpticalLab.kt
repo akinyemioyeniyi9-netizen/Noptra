@@ -18,10 +18,20 @@ class OpticalLab(context:Context) {
     private val handler=Handler(Looper.getMainLooper())
     private var cameraId:String?=null
     private var actualMax=0
+    private var observedOff by mutableStateOf(false)
+    private var registered=false
+    private val callback=object:CameraManager.TorchCallback() {
+        override fun onTorchModeChanged(id:String, enabled:Boolean) {
+            if(id==cameraId) { observedOff=!enabled; if(engaged && !enabled) stop("Torch switched off") }
+        }
+        override fun onTorchModeUnavailable(id:String) {
+            if(id==cameraId) { observedOff=false; if(engaged) stop("Torch unavailable") }
+        }
+    }
     private var deadline=0L
     private var cooldownUntil=0L
     private var lastSetting="No activation recorded"
-    var foreground=false
+    var foreground by mutableStateOf(false)
     var ack by mutableStateOf(false)
     var engaged by mutableStateOf(false); private set
     var available by mutableStateOf(false); private set
@@ -33,11 +43,11 @@ class OpticalLab(context:Context) {
     var capability by mutableStateOf("Checking documented capabilities"); private set
     var records by mutableStateOf(load()); private set
     private fun thermalSafe()=Build.VERSION.SDK_INT>=29 && power?.currentThermalStatus==PowerManager.THERMAL_STATUS_NONE
-    val canStart get()=foreground && ack && available && !engaged && !cooling && thermalSafe()
+    val canStart get()=foreground && ack && available && observedOff && !engaged && !cooling && thermalSafe()
     private val watchdog=object:Runnable { override fun run() {
         val now=SystemClock.elapsedRealtime()
         if(cooling && now>=cooldownUntil) cooling=false
-        if(engaged && (now>=deadline || !foreground || !thermalSafe())) stop("Safety shutdown")
+        if(engaged && (LabPolicy.expired(now,deadline) || !foreground || !thermalSafe())) stop("Safety shutdown")
         handler.postDelayed(this,250)
     }}
     init { handler.post(watchdog) }
@@ -45,21 +55,24 @@ class OpticalLab(context:Context) {
         if(engaged)return
         try {
             val m=manager ?: error("Camera service unavailable")
+            if(registered) { m.unregisterTorchCallback(callback); registered=false }
+            observedOff=false
             cameraId=m.cameraIdList.firstOrNull { id ->
                 val c=m.getCameraCharacteristics(id)
                 c.get(CameraCharacteristics.LENS_FACING)==CameraCharacteristics.LENS_FACING_BACK && c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)==true
             }
             actualMax=if(Build.VERSION.SDK_INT>=33 && cameraId!=null) m.getCameraCharacteristics(cameraId!!).get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL)?:0 else 0
-            maxLevel=(actualMax/2).coerceAtLeast(1)
+            maxLevel=LabPolicy.maxLevel(actualMax)
             level=level.coerceIn(1,maxLevel)
             available=actualMax>=2 && cameraId!=null && Build.VERSION.SDK_INT>=33 && power!=null
+            m.registerTorchCallback(callback,handler); registered=true
             capability="Android ${Build.VERSION.RELEASE} · rear torch strength maximum: $actualMax\nBounded experiment: ${if(available) "supported" else "unavailable"}\nSpatial controls: not established"
         } catch(e:Exception) { available=false;capability="Capability query unavailable: ${e.javaClass.simpleName}" }
     }
     fun start() {
         val id=cameraId ?: return
-        if(!canStart || Build.VERSION.SDK_INT<33 || level !in 1..maxLevel)return
-        engaged=true; deadline=SystemClock.elapsedRealtime()+15000
+        if(!canStart || Build.VERSION.SDK_INT<33 || !LabPolicy.levelAllowed(level,actualMax))return
+        engaged=true; deadline=SystemClock.elapsedRealtime()+LabPolicy.DURATION_MS
         try {
             manager!!.turnOnTorchWithStrengthLevel(id,level)
             lastSetting="Requested level $level of $actualMax at $distance cm"
@@ -70,11 +83,11 @@ class OpticalLab(context:Context) {
         if(!engaged)return
         try {
             manager!!.setTorchMode(cameraId!!,false)
-            engaged=false;ack=false;cooling=true;cooldownUntil=SystemClock.elapsedRealtime()+30000
+            engaged=false;ack=false;cooling=true;cooldownUntil=SystemClock.elapsedRealtime()+LabPolicy.COOLDOWN_MS
             status="OFF command issued · $reason"
         } catch(e:Exception) { ack=false; status="STOP failed — use system flashlight control; stop experiment" }
     }
-    fun close(){foreground=false;stop("Activity destroyed");handler.removeCallbacks(watchdog)}
+    fun close(){foreground=false;stop("Activity destroyed");handler.removeCallbacks(watchdog); if(registered) { try { manager?.unregisterTorchCallback(callback) } catch(_:Exception) {} } }
     private fun load():List<String> = try { val a=JSONArray(prefs.getString("records","[]")); List(a.length().coerceAtMost(100)){a.getString(it)} } catch(e:Exception){emptyList()}
     fun save(note:String) {
         if(engaged || note.isBlank())return

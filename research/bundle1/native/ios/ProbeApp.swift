@@ -12,7 +12,7 @@ struct LightPath: View {
             let ox = (s.width-100*k)/2, oy = (s.height-100*k)/2
             func pt(_ x: CGFloat,_ y: CGFloat)->CGPoint { CGPoint(x:ox+x*k,y:oy+y*k) }
             var rays=Path()
-            for y: CGFloat in [25,50,75] { rays.move(to:pt(20,50)); rays.addLine(to:pt(72,y)) }
+            for y in [CGFloat(25),50,75] { rays.move(to:pt(20,50)); rays.addLine(to:pt(72,y)) }
             rays.addRect(CGRect(x:ox+72*k,y:oy+18*k,width:19*k,height:64*k))
             c.stroke(rays,with:.color(optical),style:StrokeStyle(lineWidth:3*k,lineCap:.round,lineJoin:.round))
             c.fill(Path(ellipseIn:CGRect(x:ox+13*k,y:oy+43*k,width:14*k,height:14*k)),with:.color(.white))
