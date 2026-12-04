@@ -1,4 +1,4 @@
-package com.optovox.research
+package com.skime.research
 
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
@@ -14,7 +14,7 @@ import org.json.JSONArray
 class OpticalLab(context:Context) {
     private val manager=context.getSystemService(CameraManager::class.java)
     private val power=context.getSystemService(PowerManager::class.java)
-    private val prefs=context.getSharedPreferences("optovox_observations",Context.MODE_PRIVATE)
+    private val prefs=context.getSharedPreferences("skime_observations",Context.MODE_PRIVATE)
     private val handler=Handler(Looper.getMainLooper())
     private var cameraId:String?=null
     private var actualMax=0

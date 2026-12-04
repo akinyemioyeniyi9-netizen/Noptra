@@ -1,0 +1,87 @@
+package com.skime.research
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.view.Choreographer
+import android.view.TextureView
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import com.google.android.filament.Engine
+import com.google.android.filament.Renderer
+import com.google.android.filament.utils.ModelViewer
+import com.google.android.filament.utils.Utils
+import java.nio.ByteBuffer
+import kotlin.math.sin
+
+/** Decorative only. No camera/torch calls. Owns exactly one ModelViewer per attached texture. */
+private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):TextureView(context) {
+    private var viewer:ModelViewer?=null
+    private var scheduled=false
+    private var last=0L
+    private var drawn=false
+    var elapsed=2600f
+    var tiltX=0f
+    var tiltY=0f
+    private val callback=object:Choreographer.FrameCallback {
+        override fun doFrame(time:Long) {
+            scheduled=false
+            val m=viewer ?: return
+            if(!isAttachedToWindow || windowVisibility!=View.VISIBLE)return
+            if(time-last>=30_000_000L){
+                last=time
+                val p=(elapsed/2600f).coerceIn(0f,1f)
+                val yaw=(1-p)*.8f+tiltY*.0174533f
+                val pitch=(1-p)*.25f+tiltX*.0174533f
+                try {
+                    m.camera.lookAt((sin(yaw.toDouble())*3.1),sin(pitch.toDouble())*3.1,3.1,0.0,0.0,0.0,0.0,1.0,0.0)
+                    m.animator?.let { a -> if(a.animationCount>0){a.applyAnimation(0,elapsed.coerceIn(0f,2600f)/1000f);a.updateBoneMatrices()} }
+                    if(m.render(time) && m.progress>=1f && !drawn){drawn=true;alpha=1f;ready(true)}
+                } catch(e:Exception) {alpha=0f;ready(false);return}
+            }
+            schedule()
+        }
+    }
+    init { alpha=0f;isOpaque=true;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+    private fun schedule(){if(!scheduled && viewer!=null && isAttachedToWindow && windowVisibility==View.VISIBLE){scheduled=true;Choreographer.getInstance().postFrameCallback(callback)}}
+    private fun cancel(){Choreographer.getInstance().removeFrameCallback(callback);scheduled=false}
+    override fun onAttachedToWindow(){
+        super.onAttachedToWindow()
+        try {
+            Utils.init()
+            val gl=Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk",ignoreCase=true) || Build.HARDWARE.contains("ranchu")
+            val vulkan=!gl && context.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)
+            val engine=if(vulkan) runCatching{Engine.create(Engine.Backend.VULKAN)}.getOrElse{Engine.create(Engine.Backend.OPENGL)} else Engine.create(Engine.Backend.OPENGL)
+            val m=ModelViewer(this,engine,manipulator=null)
+            viewer=m
+            m.autoPlayAnimations=false
+            m.renderer.clearOptions=Renderer.ClearOptions(.027,.051,.098,1.0,0,true,true)
+            val lm=engine.lightManager
+            val li=lm.getInstance(m.light)
+            lm.setDirection(li,-.36f,-.48f,-.8f)
+            lm.setIntensity(li,110000f)
+            val bytes=context.assets.open("prism.glb").use{it.readBytes()}
+            val buffer=ByteBuffer.allocateDirect(bytes.size).apply{put(bytes);rewind()}
+            m.loadModelGlb(buffer)
+            if(m.asset==null)throw IllegalStateException("GLB not loaded")
+            schedule()
+        } catch(e:Exception){alpha=0f;ready(false)}
+        catch(e:LinkageError){alpha=0f;ready(false)}
+    }
+    override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==View.VISIBLE)schedule() else cancel()}
+    override fun onDetachedFromWindow(){cancel();viewer=null;super.onDetachedFromWindow()}
+}
+@Composable internal fun PrismGpu(modifier:Modifier=Modifier,elapsed:Float=2600f,tiltX:Float=0f,tiltY:Float=0f,enabled:Boolean=true) {
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val simulated=Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk",ignoreCase=true) || Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish")
+    val gpuAvailable=!simulated || ((context as? android.app.Activity)?.intent?.getBooleanExtra("skimeGPU",false)==true)
+    Box(modifier){
+        var ready by remember(enabled){mutableStateOf(false)}
+        if(!ready || !enabled || !gpuAvailable)PrismMark(Modifier.fillMaxSize(),elapsed,tiltX,tiltY)
+        if(enabled && gpuAvailable) AndroidView(factory={ctx->PrismTexture(ctx){ready=it}},modifier=Modifier.fillMaxSize(),update={it.elapsed=elapsed;it.tiltX=tiltX;it.tiltY=tiltY})
+    }
+}

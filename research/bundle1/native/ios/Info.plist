@@ -3,14 +3,14 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
-  <key>CFBundleDisplayName</key><string>Optovox</string>
-  <key>CFBundleExecutable</key><string>OptovoxProbe</string>
-  <key>CFBundleIdentifier</key><string>com.optovox.research.probe</string>
+  <key>CFBundleDisplayName</key><string>Skime</string>
+  <key>CFBundleExecutable</key><string>SkimeProbe</string>
+  <key>CFBundleIdentifier</key><string>com.skime.research.probe</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleName</key><string>OptovoxProbe</string>
+  <key>CFBundleName</key><string>SkimeProbe</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.2.0</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>0.3.0</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
   <key>LSRequiresIPhoneOS</key><true/>
   <key>MinimumOSVersion</key><string>17.0</string>

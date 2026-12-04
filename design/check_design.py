@@ -11,6 +11,45 @@ for appearance in ("light","dark"):
         for fg in ("text","secondary","accent","warning"):
             a,b=sorted([luminance(t[bg]),luminance(t[fg])])
             assert (b+.05)/(a+.05)>=4.5,(appearance,bg,fg)
+import xml.etree.ElementTree as ET
+g=tokens["geometry"]
+assert len(g["blades"])==6 and all(len(x)==5 for x in g["blades"])
 for s in ("dark","light","mono"):
-    assert "M20 50L72 25" in (p/f"logo/light-path-{s}.svg").read_text()
+    paths=ET.parse(p/f"logo/light-path-{s}.svg").getroot().findall("{http://www.w3.org/2000/svg}path")
+    assert len(paths)==7
+    for path,poly in zip(paths,g["blades"]+[g["core"]]):
+        coords=[float(v) for v in path.attrib["d"].replace("M","").replace("L"," ").replace("Z","").replace(","," ").split()]
+        assert coords==[v for xy in poly for v in xy]
+assert tokens["motion"]["launchMs"]==2600
 print("Design token contrast and logo geometry checks passed")
+
+import plistlib
+native=p.parent/"research/bundle1/native"
+manifest=ET.parse(native/"android/src/main/AndroidManifest.xml").getroot()
+assert manifest.find("application").attrib["{http://schemas.android.com/apk/res/android}label"]=="Skime"
+with (native/"ios/Info.plist").open("rb") as f:
+    info=plistlib.load(f)
+assert info["CFBundleDisplayName"]=="Skime" and info["CFBundleExecutable"]=="SkimeProbe"
+assert info["CFBundleIdentifier"]=="com.skime.research.probe"
+config=(native/"android/build.gradle.kts").read_text()
+assert 'namespace = "com.skime.research"' in config
+assert 'applicationId = "com.skime.research.probe"' in config
+for rel in ("android/src/main/kotlin/com/skime/research/BrandUI.kt","android/src/main/kotlin/com/skime/research/MainActivity.kt","ios/BrandUI.swift","ios/ProbeApp.swift"):
+    source=(native/rel).read_text()
+    assert source.strip(),rel
+for rel in ("android/src/main/kotlin/com/skime/research/BrandUI.kt","ios/BrandUI.swift"):
+    source=(native/rel).read_text()
+    assert '"Ski"' in source and '"me"' in source,rel
+print("Skime public brand consistency checks passed")
+
+# Check every tracked filename and file, including workflow and test sources.
+import subprocess
+root=p.parent
+retired=(("opto"+"vox").encode(), ("lu"+"mit").encode())
+for entry in subprocess.check_output(["git","-C",str(root),"ls-files","-z"]).split(b"\0"):
+    if not entry: continue
+    assert not any(word in entry.lower() for word in retired),entry
+    path=root/entry.decode("utf-8")
+    assert path.is_file(),str(path)
+    assert not any(word in path.read_bytes().lower() for word in retired),str(path)
+print("Complete tracked-tree brand regression check passed")

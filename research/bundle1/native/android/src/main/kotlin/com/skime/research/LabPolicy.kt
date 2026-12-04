@@ -1,4 +1,4 @@
-package com.optovox.research
+package com.skime.research
 object LabPolicy {
     const val DURATION_MS=15000L
     const val COOLDOWN_MS=30000L
