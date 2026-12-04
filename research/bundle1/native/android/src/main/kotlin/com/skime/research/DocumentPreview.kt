@@ -57,6 +57,7 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
         value=loaded.getOrNull();failed=loaded.isFailure
         value?.let{count=it.count}
     }
+    LaunchedEffect(result){if(result!=null)library.markPreviewed(item)}
     if(failed)Text("PDF unavailable: damaged, empty or password protected.")
     else if(result==null)CircularProgressIndicator()
     else{
@@ -154,6 +155,7 @@ internal fun documentSections(file:File):List<String>{
     var section by remember(file){mutableIntStateOf(0)}
     var settings by remember{mutableStateOf(false)}
     val p=library.preferences(item)
+    LaunchedEffect(sections){if(sections.isNotEmpty())library.markPreviewed(item)}
     if(!loaded)CircularProgressIndicator()
     else if(sections.isNotEmpty()){
         Text(if(file.extension.lowercase() in DocumentPolicy.textExtensions)"Text preview" else "Text-only extract · original layout and animations are not reproduced",style=MaterialTheme.typography.bodySmall)

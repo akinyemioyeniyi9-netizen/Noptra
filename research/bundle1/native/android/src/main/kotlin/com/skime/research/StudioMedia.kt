@@ -58,6 +58,8 @@ internal class StudioLibrary(context:Context) {
     private val prefs=app.getSharedPreferences("skime_media_index",Context.MODE_PRIVATE)
     var items by mutableStateOf(load()); private set
     var selected by mutableStateOf(items.firstOrNull{it.id==prefs.getString("selection",null)} ?: items.firstOrNull());private set
+    private var previewed by mutableStateOf<Set<String>>(emptySet())
+    private var previousPreview:StudioItem?=null
     var pendingNext by mutableStateOf<StudioItem?>(null);private set
     var confirmedNext by mutableStateOf<StudioItem?>(null);private set
     var presentationCursor by mutableStateOf<StudioItem?>(null);private set
@@ -89,16 +91,21 @@ internal class StudioLibrary(context:Context) {
     private fun updateQueueSelection(item:StudioItem?){selected=item;prefs.edit().putString("selection",item?.id).apply();restart++}
     fun select(item:StudioItem){
         if(item !in items||presentationActive)return
+        if(pendingNext==null)previousPreview=selected
         playing=false;updateQueueSelection(item);pendingNext=item
     }
-    fun confirmNext(){confirmedNext=pendingNext?.takeIf{it in items} ?: confirmedNext;pendingNext=null}
-    fun previewOnly(){pendingNext=null}
+    fun markPreviewed(item:StudioItem){if(!presentationActive&&selected?.id==item.id&&item in items)previewed=previewed+item.id}
+    fun isPreviewed(item:StudioItem)=item.id in previewed
+    fun confirmNext(){val item=pendingNext ?: return;if(item !in items||!isPreviewed(item))return;confirmedNext=item;pendingNext=null;previousPreview=null}
+    fun previewOnly(){pendingNext=null;previousPreview=null}
+    fun cancelSelection(){playing=false;updateQueueSelection(previousPreview?.takeIf{it in items} ?: presentationTarget ?: items.firstOrNull());pendingNext=null;previousPreview=null}
     fun cancelNext(){confirmedNext=null}
     val presentationTarget:StudioItem?
         get()=PlaybackPolicy.presentationStart(items.map{it.id},confirmedNext?.id,presentationCursor?.id)?.let{items[it]}
     fun beginPresentation(){
         val target=presentationTarget ?: return
-        playing=false;pendingNext=null;confirmedNext=null
+        if(!isPreviewed(target)){select(target);return}
+        playing=false;pendingNext=null;confirmedNext=null;previousPreview=null
         presentationCursor=target;updateQueueSelection(target);presentationActive=true
     }
     fun endPresentation(){playing=false;presentationActive=false}
@@ -116,7 +123,9 @@ internal class StudioLibrary(context:Context) {
         val override=confirmedNext?.let{items.indexOf(it)}?.takeIf{it>=0}
         val next=if(presentationActive&&direction>0&&override!=null){confirmedNext=null;override}else if(p.shuffle&&direction>0&&!(automatic&&p.repeatMode=="One")&&items.size>1)items.indices.filter{it!=i}.random() else PlaybackPolicy.nextIndex(items.size,i,direction,p.repeatMode,automatic)
         if(next==null){playing=false;return}
-        updateQueueSelection(items[next]);pendingNext=null;if(presentationActive)presentationCursor=selected;if(automatic&&selected?.kind==MediaKind.YOUTUBE)playing=false
+        val target=items[next]
+        if(presentationActive&&!isPreviewed(target)){playing=false;presentationActive=false;presentationCursor=target;select(target);return}
+        updateQueueSelection(target);pendingNext=null;previousPreview=null;if(presentationActive)presentationCursor=selected;if(automatic&&selected?.kind==MediaKind.YOUTUBE)playing=false
     }
     var message by mutableStateOf("")
     private fun load():List<StudioItem> = runCatching {
@@ -188,7 +197,7 @@ internal class StudioLibrary(context:Context) {
         persist(queueWith(item));if(selected==null)updateQueueSelection(item);message=""
     }
     fun remove(item:StudioItem){
-        try{val index=items.indexOf(item);if(index<0)return;persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;updateQueueSelection(items.getOrNull(index.coerceAtMost(items.lastIndex)))};if(pendingNext?.id==item.id)pendingNext=null;if(confirmedNext?.id==item.id)confirmedNext=null;if(presentationCursor?.id==item.id)presentationCursor=items.getOrNull(index.coerceAtMost(items.lastIndex));reset(item);file(item)?.let{if(it.exists()&&!it.delete())message="Removed from queue; local copy cleanup failed"}}catch(e:Exception){message=e.message.orEmpty()}
+        try{val index=items.indexOf(item);if(index<0)return;persist(items.filter{it.id!=item.id});if(selected?.id==item.id){playing=false;updateQueueSelection(items.getOrNull(index.coerceAtMost(items.lastIndex)))};if(pendingNext?.id==item.id)pendingNext=null;if(confirmedNext?.id==item.id)confirmedNext=null;if(presentationCursor?.id==item.id)presentationCursor=items.getOrNull(index.coerceAtMost(items.lastIndex));previewed=previewed-item.id;reset(item);file(item)?.let{if(it.exists()&&!it.delete())message="Removed from queue; local copy cleanup failed"}}catch(e:Exception){message=e.message.orEmpty()}
     }
 }
 
@@ -233,6 +242,7 @@ internal class StudioLibrary(context:Context) {
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         if(uris.isNotEmpty()){busy=true;scope.launch{try{uris.forEach{uri->try{library.addFile(uri)}catch(e:Exception){library.message=e.message ?: "Import failed"}}}finally{busy=false}}}
     }
+    LaunchedEffect(library.presentationActive){if(!library.presentationActive)presenting=false}
     val selected=library.selected
     if(selected!=null){
         PrismPanel("PREVIEW",selected.name){
@@ -240,7 +250,7 @@ internal class StudioLibrary(context:Context) {
             NextPresentationChoice(library)
             library.presentationTarget?.let{target->
                 Text("Presentation target: "+target.name,style=MaterialTheme.typography.bodySmall)
-                Button(onClick={library.beginPresentation();presenting=library.presentationActive},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Full-screen presentation")}
+                Button(onClick={library.beginPresentation();presenting=library.presentationActive},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(library.isPreviewed(target))"Full-screen presentation" else "Preview next item")}
             }
         }
     }else{

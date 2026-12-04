@@ -87,8 +87,12 @@ import java.io.File
         Text("Present this next?",style=MaterialTheme.typography.titleMedium)
         Text(item.name)
         Text("Your preview opens independently. Confirm to use this item for the next on-device presentation without moving it in the queue. Physical projection is unavailable.",style=MaterialTheme.typography.bodySmall)
-        Button(onClick={library.confirmNext()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Yes, present next")}
-        TextButton(onClick={library.previewOnly()},modifier=Modifier.heightIn(min=48.dp)){Text("Preview only")}
+        Button(onClick={library.confirmNext()},enabled=library.isPreviewed(item),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Confirm")}
+        if(!library.isPreviewed(item))Text("Preview must be available before confirming.",style=MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            TextButton(onClick={library.previewOnly()},modifier=Modifier.heightIn(min=48.dp)){Text("Preview")}
+            TextButton(onClick={library.cancelSelection()},modifier=Modifier.heightIn(min=48.dp)){Text("Cancel")}
+        }
     }
     library.confirmedNext?.let{item->
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -144,6 +148,7 @@ import java.io.File
             BitmapFactory.decodeFile(file.path,BitmapFactory.Options().apply{inSampleSize=sample})
         }.getOrNull()}
     }
+    LaunchedEffect(bitmap){if(bitmap!=null)library.markPreviewed(item)}
     Box(Modifier.fillMaxWidth().heightIn(min=200.dp,max=if(fullScreen)650.dp else 300.dp).clip(RoundedCornerShape(14.dp))){
         bitmap?.let{Image(it.asImageBitmap(),item.name,Modifier.fillMaxWidth().graphicsLayer{scaleX=zoom;scaleY=zoom;rotationZ=rotation;translationX=x;translationY=y}.pointerInput(Unit){detectTransformGestures{_,pan,z,_ ->zoom=(zoom*z).coerceIn(1f,4f);if(zoom>1){x+=pan.x;y+=pan.y}}},contentScale=ContentScale.Fit)} ?: Text("Image loading or unavailable")
     }
@@ -174,7 +179,7 @@ import java.io.File
         val mp=MediaPlayer()
         try{
             mp.setDataSource(file.path)
-            mp.setOnPreparedListener{ready=true;length=it.duration.coerceAtLeast(0).toFloat()}
+            mp.setOnPreparedListener{ready=true;length=it.duration.coerceAtLeast(0).toFloat();library.markPreviewed(item)}
             mp.setOnCompletionListener{library.advance(1,true);if(!library.playing)runCatching{it.seekTo(0)}}
             mp.setOnErrorListener{_,_,_->error=true;library.playing=false;true}
             player=mp;mp.prepareAsync()

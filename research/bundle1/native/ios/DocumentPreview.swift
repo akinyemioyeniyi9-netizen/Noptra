@@ -47,7 +47,7 @@ struct PDFPresentation:View {
                 PlaybackTransport(library:library,item:item)
             } else {ContentUnavailableView("PDF unavailable",systemImage:"doc.badge.ellipsis",description:Text("The file may be damaged, empty or password protected."))}
         }
-        .task(id:url){document=PDFDocument(url:url);page=0}
+        .task(id:url){document=PDFDocument(url:url);page=0;if let doc=document,!doc.isLocked,doc.pageCount>0,doc.page(at:0) != nil{library.markPreviewed(item)}}
         .sheet(isPresented:$settings){PlaybackPreferencesSheet(library:library,kind:.document,item:item)}
         .task(id:"\(library.playing)-\(library.preferences(item).automatic)-\(library.preferences(item).duration)-\(phase)-\(settings)"){
             guard library.playing,library.preferences(item).automatic,phase == .active,!settings else{return}
@@ -98,13 +98,14 @@ struct DocumentPresentation:View {
                 do {
                     let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
                     guard size>0,size<=2_000_000 else {failed=true;return}
-                    text=try String(contentsOf:url,encoding:.utf8)
+                    text=try String(contentsOf:url,encoding:.utf8);library.markPreviewed(item)
                 }catch{failed=true}
             }
         } else if QLPreviewController.canPreview(url as NSURL) {
             VStack(alignment:.leading,spacing:8){
                 Text("System document preview · layout and animation support vary").font(.caption).foregroundStyle(.secondary)
                 QuickLookSurface(url:url).id(url).frame(minHeight:280)
+                if !library.isPreviewed(item){Button("I have reviewed this preview"){library.markPreviewed(item)}.buttonStyle(.bordered)}
             }
         }else{
             VStack(spacing:12){

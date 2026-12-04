@@ -81,8 +81,9 @@ struct NextPresentationChoice:View{
                 Text("Present this next?").font(.headline)
                 Text(item.name).font(.subheadline)
                 Text("Your preview opens independently. Confirm to use this item for the next on-device presentation, without moving it in the queue. Physical projection is unavailable.").font(.caption).foregroundStyle(.secondary)
-                Button{library.confirmNext()}label:{Label("Yes, present next",systemImage:"checkmark.circle").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent)
-                Button("Preview only"){library.previewOnly()}.frame(minHeight:44)
+                Button{library.confirmNext()}label:{Label("Confirm",systemImage:"checkmark.circle").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent).disabled(!library.isPreviewed(item))
+                if !library.isPreviewed(item){Text("Preview must be available before confirming.").font(.caption).foregroundStyle(.secondary)}
+                HStack{Button("Preview"){library.previewOnly()}.frame(minHeight:44);Spacer();Button("Cancel"){library.cancelSelection()}.frame(minHeight:44)}
             }
             if let item=library.confirmedNext{
                 HStack{
@@ -189,7 +190,7 @@ struct ImagePresentation:View{
                 Button{zoom=1;rotation=0;offset = .zero;savedOffset = .zero}label:{Text("Reset")}
             }.font(.caption).buttonStyle(.bordered)
         }.task(id:url){
-            if let source=CGImageSourceCreateWithURL(url as CFURL,nil),let img=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:2000] as CFDictionary){image=UIImage(cgImage:img)}
+            if let source=CGImageSourceCreateWithURL(url as CFURL,nil),let img=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:2000] as CFDictionary){image=UIImage(cgImage:img);library.markPreviewed(item)}
         }
         .sheet(isPresented:$preferences){PlaybackPreferencesSheet(library:library,kind:item.kind,item:item).presentationDetents([.medium,.large])}
         .task(id:"\(library.playing)-\(p.automatic)-\(p.duration)-\(phase)-\(preferences)"){
@@ -266,6 +267,7 @@ struct NativeMediaPresentation:View{
                 do{try await Task.sleep(for:.milliseconds(150))}catch{return}
                 let seconds=player.currentTime().seconds
                 if seconds.isFinite{position=max(0,seconds)}
+                if player.currentItem?.status == .readyToPlay{library.markPreviewed(item)}
                 if player.currentItem?.status == .failed{error=true;library.playing=false;return}
             }
         }
