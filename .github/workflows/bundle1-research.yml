@@ -1,4 +1,4 @@
-name: Bundle 1 research verification
+name: Bundle 1 integrated research and runtime verification
 on:
   pull_request:
     branches: [main]
@@ -6,6 +6,7 @@ on:
       - 'research/bundle1/**'
       - 'design/**'
       - '.github/workflows/bundle1-research.yml'
+      - '.github/workflows/ui-preview.yml'
 permissions:
   contents: read
 concurrency:
@@ -30,7 +31,7 @@ jobs:
   ios-probe:
     # Proven MicroAstra Intel runner pool; avoid queued arm64 macOS allocation.
     runs-on: macos-26-intel
-    timeout-minutes: 12
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -68,9 +69,84 @@ jobs:
             SkimeProbe-unsigned.ipa.sha256
           if-no-files-found: error
           retention-days: 7
+      - name: Build native simulator application
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=research/bundle1/native/ios
+          app="$RUNNER_TEMP/SkimeProbe.app"
+          mkdir -p "$app"
+          bash "$src/build_native.sh" iphonesimulator "$(uname -m)" "$app"
+          cp "$src/Info.plist" "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleSupportedPlatforms:0 iPhoneSimulator' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :DTPlatformName string iphonesimulator' "$app/Info.plist"
+          python3 design/generate_assets.py "$RUNNER_TEMP/Assets.xcassets"
+          xcrun actool "$RUNNER_TEMP/Assets.xcassets" --compile "$app" --platform iphonesimulator --minimum-deployment-target 17.0 --target-device iphone --app-icon AppIcon --output-partial-info-plist "$RUNNER_TEMP/assets.plist" --output-format human-readable-text
+          /usr/libexec/PlistBuddy -c "Merge $RUNNER_TEMP/assets.plist" "$app/Info.plist"
+          codesign --force --sign - "$app"
+      - name: Capture actual launch and screen states
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ios-screens"; mkdir -p "$out"
+          udid="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; a=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; print(a[-1]["udid"])')"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$RUNNER_TEMP/SkimeProbe.app"
+          id=com.optovox.research.probe
+          xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+          container="$(xcrun simctl get_app_container "$udid" "$id" data)"
+          marker="$container/tmp/skime-ui-ready"
+          diagnostics() {
+            xcrun simctl spawn "$udid" log show --last 2m --style compact --predicate 'process == "SkimeProbe"' > "$out/ios-app.log" 2>&1 || true
+            find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'SkimeProbe*' -exec cp {} "$out/" \; 2>/dev/null || true
+            tail -100 "$out/ios-app.log" || true
+          }
+          cap() {
+            local name="$1"; shift
+            echo "Capturing portable preview: $name"
+            xcrun simctl terminate "$udid" "$id" || true
+            sleep 2
+            rm -f "$marker"
+            local result pid ready=0
+            result="$(xcrun simctl launch "$udid" "$id" "$@")"
+            echo "$result"
+            pid="$(echo "$result" | awk '{print $NF}')"
+            [[ "$pid" =~ ^[0-9]+$ ]] || { diagnostics; return 1; }
+            for i in $(seq 1 90); do
+              kill -0 "$pid" 2>/dev/null || { diagnostics; return 1; }
+              if [ -s "$marker" ]; then ready=1;break;fi
+              sleep 1
+            done
+            [ "$ready" = 1 ] || { diagnostics; return 1; }
+            sleep 3
+            kill -0 "$pid" 2>/dev/null || { diagnostics; return 1; }
+            xcrun simctl io "$udid" screenshot "$out/$name.png"
+            test -s "$out/$name.png"
+          }
+          xcrun simctl ui "$udid" appearance dark
+          for ms in 600 1300 2300; do cap "launch-${ms}ms" -skimeFrame "$ms"; done
+          for appearance in dark light; do
+            xcrun simctl ui "$udid" appearance "$appearance"
+            for tab in 0 1 2; do cap "$appearance-tab-$tab" -skimeTab "$tab"; done
+          done
+          xcrun simctl ui "$udid" content_size accessibility-extra-extra-extra-large
+          cap "large-text-laboratory" -skimeTab 0
+          for f in "$out"/*.png; do
+            sips -Z 800 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null
+            echo "=====BEGIN $(basename "${f%.png}.jpg")====="
+            base64 -i "${f%.png}.jpg" | fold -w 3000
+            echo "=====END $(basename "${f%.png}.jpg")====="
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: skime-ios-portable-screens
+          path: ${{ runner.temp }}/ios-screens
+          if-no-files-found: error
   android-probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -79,6 +155,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
           command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
           python3 design/generate_launch_sound.py research/bundle1/native/android/src/main/assets/launch_signature.mp3
           python3 design/generate_prism_glb.py research/bundle1/native/android/src/main/assets/prism.glb
@@ -107,3 +186,80 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 7
+      - name: Boot emulator and capture actual screens
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+          manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -1)"
+          test -n "$manager"
+          yes | "$manager" --sdk_root="$sdk" --licenses >/dev/null || true
+          "$manager" --sdk_root="$sdk" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/skime-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$(dirname "$manager")/avdmanager" create avd -n skime -k "system-images;android-35;google_apis;x86_64" -d pixel_7 -p "$ANDROID_AVD_HOME/skime.avd" --force
+          "$sdk/emulator/emulator" -list-avds | grep -Fx skime
+          out="$RUNNER_TEMP/android-screens";mkdir -p "$out"
+          adb="$sdk/platform-tools/adb"
+          "$adb" start-server
+          "$sdk/emulator/emulator" -version
+          "$sdk/emulator/emulator" -accel-check
+          export ANDROID_SERIAL=emulator-5554
+          nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader -memory 3072 > "$out/emulator.log" 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            rc=$?
+            if [ "$rc" != 0 ]; then
+              "$adb" logcat -d -t 1000 > "$out/adb.log" 2>&1 || true
+              "$adb" shell dumpsys activity activities > "$out/activity.log" 2>&1 || true
+              tail -100 "$out/adb.log" || true
+            fi
+            kill "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          ready=0
+          for i in $(seq 1 120); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then tail -100 "$out/emulator.log"; exit 1; fi
+            if [ "$(timeout 5 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ] && timeout 15 "$adb" shell pm path android 2>/dev/null | grep -q "^package:"; then ready=1;break;fi
+            if (( i % 15 == 0 )); then "$adb" devices -l; tail -10 "$out/emulator.log"; fi
+            sleep 4
+          done
+          [ "$ready" = 1 ] || { "$adb" devices -l; tail -100 "$out/emulator.log"; exit 1; }
+          retry_adb() {
+            for attempt in $(seq 1 6); do
+              if timeout 90 "$adb" "$@"; then return 0; fi
+              "$adb" devices -l
+              sleep 5
+            done
+            "$adb" logcat -d -t 500 > "$out/adb.log" 2>&1 || true
+            tail -80 "$out/emulator.log" || true
+            return 1
+          }
+          retry_adb shell input keyevent 82
+          retry_adb install -r research/bundle1/native/android/build/outputs/apk/debug/*.apk
+          id=com.optovox.research.probe
+          act="$id/com.optovox.research.MainActivity"
+          cap() { local name="$1";shift;echo "Capturing portable preview: $name";"$adb" shell am force-stop "$id";"$adb" shell am start -W -n "$act" "$@";sleep 5;"$adb" shell pidof "$id" >/dev/null;"$adb" shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -F "$id" >/dev/null;"$adb" exec-out screencap -p > "$out/$name.png"; test -s "$out/$name.png"; }
+          "$adb" shell settings put global animator_duration_scale 1
+          "$adb" shell cmd uimode night yes
+          for ms in 600 1300 2300; do cap "launch-${ms}ms" --ei skimeFrame "$ms";done
+          for appearance in yes no; do
+            "$adb" shell cmd uimode night "$appearance"
+            for tab in 0 1 2; do cap "$appearance-tab-$tab" --ei skimeTab "$tab";done
+          done
+          "$adb" shell settings put global animator_duration_scale 0
+          cap reduced-motion
+          "$adb" shell settings put system font_scale 2.0
+          cap large-text-laboratory --ei skimeTab 0
+          for f in "$out"/*.png; do
+            ffmpeg -hide_banner -loglevel error -y -i "$f" -vf "scale=800:800:force_original_aspect_ratio=decrease" -frames:v 1 "${f%.png}.jpg"
+            echo "=====BEGIN $(basename "${f%.png}.jpg")====="
+            base64 -w 3000 "${f%.png}.jpg"; echo
+            echo "=====END $(basename "${f%.png}.jpg")====="
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: skime-android-portable-screens
+          path: ${{ runner.temp }}/android-screens
+          if-no-files-found: error

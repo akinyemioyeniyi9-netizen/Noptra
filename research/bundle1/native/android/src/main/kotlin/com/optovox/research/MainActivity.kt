@@ -5,6 +5,10 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,7 +46,7 @@ class MainActivity : ComponentActivity() {
         val reduced=runCatching { Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f }.getOrDefault(false) || getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode==true
         val previewTab=if(BuildConfig.DEBUG && intent.hasExtra("skimeTab")) intent.getIntExtra("skimeTab",0).coerceIn(0,2) else null
         val previewFrame=if(BuildConfig.DEBUG && intent.hasExtra("skimeFrame")) intent.getIntExtra("skimeFrame",2600).coerceIn(0,2600).toFloat() else null
-        setContent { MaterialTheme(colorScheme=if(isSystemInDarkTheme()) DarkColors else LightColors) { Root(lab,reduced,previewTab,previewFrame,experiencePrefs.getBoolean("launch_sound",false),{ experiencePrefs.edit().putBoolean("launch_sound",it).apply() },{ playLaunchSound() },{ stopLaunchSound() }) { share(it) } } }
+        setContent { val dark=isSystemInDarkTheme(); MaterialTheme(colorScheme=if(dark) DarkColors else LightColors) { Root(lab,reduced,previewTab,previewFrame,experiencePrefs.getBoolean("launch_sound",false),{ experiencePrefs.edit().putBoolean("launch_sound",it).apply() },{ playLaunchSound() },{ stopLaunchSound() },{ intro -> WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBars=!intro && !dark; WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightNavigationBars=!intro && !dark }) { share(it) } } }
     }
     override fun onResume() { super.onResume(); lab.foreground=true; lab.refresh() }
     override fun onPause() { stopLaunchSound(); lab.foreground=false; lab.stop("Application inactive"); super.onPause() }
@@ -70,17 +74,18 @@ class MainActivity : ComponentActivity() {
     private fun share(value:String) { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,value) },"Share observations")) }
 }
 
-@Composable private fun Root(lab:OpticalLab,reduced:Boolean,previewTab:Int?,previewFrame:Float?,soundEnabled:Boolean,onSoundChange:(Boolean)->Unit,startSound:()->Unit,stopSound:()->Unit,share:(String)->Unit) {
+@Composable private fun Root(lab:OpticalLab,reduced:Boolean,previewTab:Int?,previewFrame:Float?,soundEnabled:Boolean,onSoundChange:(Boolean)->Unit,startSound:()->Unit,stopSound:()->Unit,onIntroChange:(Boolean)->Unit,share:(String)->Unit) {
     var sound by remember { mutableStateOf(soundEnabled) }
     var intro by remember { mutableStateOf(!reduced && previewTab==null) }
     var tab by remember { mutableIntStateOf(previewTab ?: 0) }
+    SideEffect { onIntroChange(intro) }
     if(intro) {
         DisposableEffect(Unit) { if(previewFrame==null && previewTab==null) startSound(); onDispose { stopSound() } }
         PrismLaunch(previewFrame) { stopSound(); intro=false }
     } else {
         Scaffold(bottomBar={ Column { if(lab.engaged) Button(onClick={lab.stop("Manual stop")},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError),modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp).heightIn(min=48.dp)){Text("STOP LIGHT")} 
             NavigationBar { listOf("Laboratory","Records","About").forEachIndexed { index,name ->
-            NavigationBarItem(selected=tab==index,onClick={if(tab!=index)lab.stop("Left laboratory");tab=index},icon={PrismNavIcon(index)},label={Text(name)})
+            NavigationBarItem(selected=tab==index,onClick={if(tab!=index)lab.stop("Left laboratory");tab=index},icon={PrismNavIcon(index)},label={Text(if(index==0 && LocalDensity.current.fontScale>=1.5f) "Lab" else name, maxLines=1, modifier=Modifier.semantics { contentDescription=name })})
         } } } }) { padding ->
             val entry=remember{androidx.compose.animation.core.Animatable(1f)}
             LaunchedEffect(tab,reduced,lab.engaged){ if(!reduced && !lab.engaged){entry.snapTo(.94f);entry.animateTo(1f,androidx.compose.animation.core.tween(380))}else entry.snapTo(1f) }

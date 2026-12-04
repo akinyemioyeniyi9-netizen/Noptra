@@ -1,11 +1,5 @@
-name: Skime runtime visual evidence (portable simulator)
+name: Skime runtime visual evidence (manual diagnostic)
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'design/**'
-      - 'research/bundle1/native/**'
-      - '.github/workflows/ui-preview.yml'
   workflow_dispatch:
 permissions:
   contents: read
