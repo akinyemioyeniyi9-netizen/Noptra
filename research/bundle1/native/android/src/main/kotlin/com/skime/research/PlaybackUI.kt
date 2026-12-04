@@ -138,7 +138,7 @@ internal fun kindLabel(kind:MediaKind)=when(kind){MediaKind.PHOTO->"Photo";Media
     }
     library.items.forEachIndexed{i,item->
         key(item.id){
-            Surface(shape=RoundedCornerShape(14.dp),tonalElevation=1.dp,modifier=Modifier.fillMaxWidth()){
+            Surface(shape=RoundedCornerShape(SkimeTokens.radiusControl),tonalElevation=1.dp,modifier=Modifier.fillMaxWidth()){
                 Column(Modifier.padding(horizontal=12.dp,vertical=4.dp)){
                     TextButton(onClick={library.select(item);onOpen?.invoke()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription=item.name+", position "+(i+1)+" of "+library.items.size;selected=library.selected?.id==item.id}){
                         Text(String.format(java.util.Locale.ROOT,"%02d",i+1));Spacer(Modifier.width(12.dp))
@@ -233,7 +233,7 @@ internal sealed interface StudioSnapshot{
         outgoing=if(auditTransition)library.auditTransitionSource else previous
         library.markPreviewed(item)
     }else library.previewFailed(item)}}
-    Box(Modifier.fillMaxWidth().height(if(fullScreen)440.dp else 252.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black),contentAlignment=Alignment.Center){
+    Box(Modifier.fillMaxWidth().height(if(fullScreen)440.dp else 252.dp).clip(RoundedCornerShape(SkimeTokens.radiusControl)).background(Color.Black),contentAlignment=Alignment.Center){
         bitmap?.let{StudioEntrance(p.transition,item.id+"-"+library.restart,reduced,outgoing,auditMidpoint=auditTransition,onAuditFrame={
             if(auditTransition&&library.selected?.id==item.id&&library.auditTransitionSource!=null){
                 library.auditTransitionStyle=p.transition

@@ -328,7 +328,7 @@ internal class StudioLibrary(context:Context) {
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if(pressed&&!reduced).97f else 1f,spring(dampingRatio=.7f,stiffness=500f),label="press")
     val haptic=LocalHapticFeedback.current
-    Row(Modifier.fillMaxWidth().graphicsLayer{scaleX=scale;scaleY=scale}.clip(RoundedCornerShape(14.dp)).clickable(interactionSource=interaction,indication=null){if(!reduced)haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);action()}.heightIn(min=60.dp).padding(6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+    Row(Modifier.fillMaxWidth().graphicsLayer{scaleX=scale;scaleY=scale}.clip(RoundedCornerShape(SkimeTokens.radiusControl)).clickable(interactionSource=interaction,indication=null){if(!reduced)haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);action()}.heightIn(min=60.dp).padding(6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
         Box(Modifier.size(46.dp).background(color.copy(alpha=.13f),RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center){Text(glyph,color=color,style=MaterialTheme.typography.headlineSmall)}
         Column(Modifier.weight(1f)){Text(title,style=MaterialTheme.typography.titleMedium);Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
         Text("›",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.titleLarge)
@@ -379,7 +379,7 @@ internal class StudioLibrary(context:Context) {
             }
         }
     }else{
-        Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp){
+        Surface(shape=RoundedCornerShape(SkimeTokens.radiusCard),color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp){
             Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
                 PrismGpu(Modifier.size(64.dp),enabled=!reduced&&foreground)
                 Column(Modifier.weight(1f)){Text("Up next",style=MaterialTheme.typography.headlineSmall);Text("Media, documents and presentations.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
@@ -388,7 +388,7 @@ internal class StudioLibrary(context:Context) {
     }
     Button(onClick={picker.launch(arrayOf("*/*"))},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("+  Import content")}
     Text("Sources",style=MaterialTheme.typography.titleLarge)
-    Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp,modifier=Modifier.fillMaxWidth().border(1.dp,MaterialTheme.colorScheme.outlineVariant,RoundedCornerShape(20.dp))){
+    Surface(shape=RoundedCornerShape(SkimeTokens.radiusCard),color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp,modifier=Modifier.fillMaxWidth().border(1.dp,MaterialTheme.colorScheme.outlineVariant,RoundedCornerShape(SkimeTokens.radiusCard))){
         Column(Modifier.padding(12.dp)){
             SourceRow("Media","Photos, videos and audio","◈",MaterialTheme.colorScheme.primary,reduced){if(!busy)source="Media"}
             HorizontalDivider()

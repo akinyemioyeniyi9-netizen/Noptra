@@ -73,3 +73,10 @@ for appearance in ("light","dark"):
     ratio=(b+.05)/(a+.05)
     assert ratio>=4.5,(appearance,"primary control",ratio)
     print(f"{appearance} primary control token contrast: {ratio:.2f}:1")
+
+# Generated layout tokens must match tokens.json.
+import runpy,sys as _sys
+_argv=_sys.argv
+_sys.argv=["generate_tokens.py","--check"]
+runpy.run_path(str(p.parent/"generate_tokens.py") if False else str(root/"design"/"generate_tokens.py"),run_name="__main__")
+_sys.argv=_argv

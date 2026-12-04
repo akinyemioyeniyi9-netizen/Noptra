@@ -15,3 +15,6 @@ The solid aperture facets now assemble in three dimensions using the shared GLB 
 
 ## Consumer product evolution (0.4)
 Projector / Library / Settings supersede the initial laboratory workspace. Launch presents the Skime wordmark and Beyond the screen only. Research activity is internal; optional device checks are labeled accurately and kept separate. No image-forming hardware has yet been established.
+
+## Shared layout tokens
+Spacing, corner radius, touch-target and type-scale values live in design/tokens.json under `layout`. design/generate_tokens.py generates SkimeTokens.swift and SkimeTokens.kt from them, and design/check_design.py fails CI if either file is stale. Use these tokens, not literals, for card (20), control (14) and sheet (28) radii.
