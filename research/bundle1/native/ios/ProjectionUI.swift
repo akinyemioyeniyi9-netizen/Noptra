@@ -131,3 +131,49 @@ struct AirPlayPicker:UIViewRepresentable {
     }
     func updateUIView(_ view:AVRoutePickerView,context:Context){}
 }
+
+// Presenter state for one full-screen presentation: blackout, laser pointer and elapsed time.
+@MainActor final class PresenterState:ObservableObject {
+    @Published var blackout=false
+    @Published var pointer=false
+    @Published var pointerAt:CGPoint?
+    @Published private(set) var startedAt=Date()
+    func reset(){blackout=false;pointer=false;pointerAt=nil;startedAt=Date()}
+}
+func formatElapsed(_ interval:TimeInterval)->String{
+    let seconds=Int(max(0,interval))
+    return seconds>=3600 ? String(format:"%d:%02d:%02d",seconds/3600,seconds%3600/60,seconds%60):String(format:"%02d:%02d",seconds/60,seconds%60)
+}
+struct PresenterBar:View {
+    @ObservedObject var state:PresenterState
+    var body:some View {
+        HStack(spacing:8){
+            TimelineView(.periodic(from:state.startedAt,by:1)){context in
+                Text(formatElapsed(context.date.timeIntervalSince(state.startedAt))).font(.headline.monospacedDigit()).accessibilityLabel("Elapsed presentation time")
+            }
+            Spacer()
+            Toggle("Pointer",isOn:$state.pointer).toggleStyle(.button).frame(minHeight:44).onChange(of:state.pointer){_,_ in state.pointerAt=nil}
+            Button("Blackout"){state.blackout=true}.buttonStyle(.bordered).frame(minHeight:44)
+        }.padding(.horizontal)
+    }
+}
+// Blackout hides the content until tapped; pointer mode shows a glowing dot where the finger touches.
+struct PresenterOverlay:View {
+    @ObservedObject var state:PresenterState
+    var body:some View {
+        ZStack{
+            if state.pointer && !state.blackout{
+                Color.clear.contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance:0).onChanged{state.pointerAt=$0.location}.onEnded{_ in state.pointerAt=nil})
+                if let at=state.pointerAt{
+                    Circle().fill(RadialGradient(colors:[.red.opacity(0.95),.red.opacity(0.35),.clear],center:.center,startRadius:0,endRadius:28)).frame(width:56,height:56)
+                        .overlay(Circle().fill(.white).frame(width:10,height:10)).position(at).allowsHitTesting(false)
+                }
+            }
+            if state.blackout{
+                Color.black.ignoresSafeArea().contentShape(Rectangle()).onTapGesture{state.blackout=false}
+                    .accessibilityLabel("Blackout. Tap to resume.").accessibilityAddTraits(.isButton)
+            }
+        }
+    }
+}
