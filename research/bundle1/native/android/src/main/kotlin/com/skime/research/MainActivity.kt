@@ -37,16 +37,18 @@ private val DarkColors=darkColorScheme(primary=Optical,background=Graphite,surfa
 
 class MainActivity : ComponentActivity() {
     private lateinit var lab: OpticalLab
+    private lateinit var library: StudioLibrary
     private var launchPlayer: android.media.MediaPlayer? = null
     private var soundAttempted = false
     private val experiencePrefs by lazy { getSharedPreferences("skime_experience", MODE_PRIVATE) }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         lab=OpticalLab(this)
+        library=StudioLibrary(this)
         val reduced=runCatching { Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f }.getOrDefault(false) || getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode==true
         val previewTab=if(BuildConfig.DEBUG && intent.hasExtra("skimeTab")) intent.getIntExtra("skimeTab",0).coerceIn(0,2) else null
         val previewFrame=if(BuildConfig.DEBUG && intent.hasExtra("skimeFrame")) intent.getIntExtra("skimeFrame",2600).coerceIn(0,2600).toFloat() else null
-        setContent { val dark=isSystemInDarkTheme(); MaterialTheme(colorScheme=if(dark) DarkColors else LightColors) { Root(lab,reduced,previewTab,previewFrame,experiencePrefs.getBoolean("launch_sound",false),{ experiencePrefs.edit().putBoolean("launch_sound",it).apply() },{ playLaunchSound() },{ stopLaunchSound() },{ intro -> WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBars=!intro && !dark; WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightNavigationBars=!intro && !dark }) { share(it) } } }
+        setContent { val dark=isSystemInDarkTheme(); MaterialTheme(colorScheme=if(dark) DarkColors else LightColors) { Root(lab,library,reduced,previewTab,previewFrame,experiencePrefs.getBoolean("launch_sound",false),{ experiencePrefs.edit().putBoolean("launch_sound",it).apply() },{ playLaunchSound() },{ stopLaunchSound() },{ intro -> WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBars=!intro && !dark; WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightNavigationBars=!intro && !dark }) { share(it) } } }
     }
     override fun onResume() { super.onResume(); lab.foreground=true; lab.refresh() }
     override fun onPause() { stopLaunchSound(); lab.foreground=false; lab.stop("Application inactive"); super.onPause() }
@@ -74,37 +76,54 @@ class MainActivity : ComponentActivity() {
     private fun share(value:String) { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,value) },"Share observations")) }
 }
 
-@Composable private fun Root(lab:OpticalLab,reduced:Boolean,previewTab:Int?,previewFrame:Float?,soundEnabled:Boolean,onSoundChange:(Boolean)->Unit,startSound:()->Unit,stopSound:()->Unit,onIntroChange:(Boolean)->Unit,share:(String)->Unit) {
+@Composable private fun Root(lab:OpticalLab,library:StudioLibrary,reduced:Boolean,previewTab:Int?,previewFrame:Float?,soundEnabled:Boolean,onSoundChange:(Boolean)->Unit,startSound:()->Unit,stopSound:()->Unit,onIntroChange:(Boolean)->Unit,share:(String)->Unit) {
     var sound by remember { mutableStateOf(soundEnabled) }
     var intro by remember { mutableStateOf(!reduced && previewTab==null) }
     var tab by remember { mutableIntStateOf(previewTab ?: 0) }
+    var checks by remember { mutableStateOf(false) }
+    var notes by remember { mutableStateOf(false) }
     SideEffect { onIntroChange(intro) }
     if(intro) {
         DisposableEffect(Unit) { if(previewFrame==null && previewTab==null) startSound(); onDispose { stopSound() } }
         PrismLaunch(previewFrame) { stopSound(); intro=false }
     } else {
-        Scaffold(bottomBar={ Column { if(lab.engaged) Button(onClick={lab.stop("Manual stop")},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError),modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp).heightIn(min=48.dp)){Text("STOP LIGHT")} 
-            NavigationBar { listOf("Laboratory","Records","About").forEachIndexed { index,name ->
-            NavigationBarItem(selected=tab==index,onClick={if(tab!=index)lab.stop("Left laboratory");tab=index},icon={PrismNavIcon(index)},label={Text(if(index==0 && LocalDensity.current.fontScale>=1.5f) "Lab" else name, maxLines=1, modifier=Modifier.semantics { contentDescription=name })})
-        } } } }) { padding ->
-            val entry=remember{androidx.compose.animation.core.Animatable(1f)}
-            LaunchedEffect(tab,reduced,lab.engaged){ if(!reduced && !lab.engaged){entry.snapTo(.94f);entry.animateTo(1f,androidx.compose.animation.core.tween(380))}else entry.snapTo(1f) }
-            Column(Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                when(tab) {
-                    0 -> LabScreen(lab,reduced,entry.value)
-                    1 -> {
-                        JournalHero(lab.records.size,reduced || lab.engaged || !lab.foreground,Modifier.graphicsLayer{scaleX=entry.value;scaleY=entry.value})
-                        Text("Local user observations, not calibrated measurements.")
-                        if(lab.records.isEmpty()) PrismPanel("LOCAL RECORDS","No observations yet"){Text("Save an observation in the laboratory to begin your research journal.")}
-                        lab.records.forEachIndexed { index,record -> PrismPanel("RECORD "+(lab.records.size-index),"User observation"){Text(record)} }
-                        if(lab.records.isNotEmpty()) { Button(onClick={share(lab.records.joinToString("\n\n"))}){Text("Share observations")}; OutlinedButton(onClick={lab.clear()}){Text("Delete all observations")} }
-                    }
-                    else -> {
-                        Box(Modifier.graphicsLayer{scaleX=entry.value;scaleY=entry.value}){InstrumentHero(reduced || lab.engaged || !lab.foreground)}
-                        PrismPanel("IDENTITY","Beyond the screen"){PrismWordmark(color=MaterialTheme.colorScheme.onBackground);Text("Inspired by the Scots word skime, a gleam or flash of light. Six prismatic blades converge around an open aperture.")}
-                        PrismPanel("RESEARCH INTEGRITY","What Skime does"){Text("Research platform. Steady torch control only; spatial control and physical image projection are not established.")}
-                        PrismPanel("EXPERIENCE","Launch sound"){Row(verticalAlignment=Alignment.CenterVertically){Text("Signature launch sound",Modifier.weight(1f));Switch(checked=sound,onCheckedChange={sound=it;onSoundChange(it)})};Text("Optional stereo sound on the next launch. Respects silent mode and reduced motion.")}
-                        PrismPanel("LOCAL BY DESIGN","Privacy"){Text("No camera capture, networking or accounts. Observations remain local unless you share them.")}
+        Scaffold(topBar={
+            Surface(color=MaterialTheme.colorScheme.surface) {
+                Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+                    if(checks||notes)TextButton(onClick={lab.stop("Left device checks");checks=false;notes=false}){Text("Back")}
+                    Text(if(tab==0)"Skime" else if(tab==1)"Library" else if(checks)"Device checks" else if(notes)"Observations" else "Settings",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                }
+            }
+        },bottomBar={Column{
+            if(lab.engaged)Button(onClick={lab.stop("Manual stop")},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error),modifier=Modifier.fillMaxWidth().padding(8.dp).heightIn(min=48.dp)){Text("STOP LIGHT")}
+            NavigationBar(containerColor=MaterialTheme.colorScheme.surface){
+                listOf("Projector","Library","Settings").forEachIndexed{index,name->
+                    NavigationBarItem(selected=tab==index,onClick={lab.stop("Left device checks");checks=false;notes=false;tab=index},icon={PrismNavIcon(index)},label={Text(name,maxLines=1)})
+                }
+            }
+        }}){padding->
+            key(tab,checks,notes){
+                Column(Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                    when(tab){
+                        0 -> ProjectorScreen(library,reduced,lab.foreground)
+                        1 -> StudioLibraryScreen(library,open={tab=0})
+                        else -> {
+                            if(checks)LabScreen(lab,reduced,1f)
+                            else if(notes){
+                                PrismPanel("OBSERVATIONS","Local observations"){Text("Notes from device checks, not calibrated measurements.")}
+                                lab.records.forEachIndexed{index,record->PrismPanel("NOTE "+(lab.records.size-index),"Observation"){Text(record)}}
+                                if(lab.records.isNotEmpty()){Button(onClick={share(lab.records.joinToString("\n\n"))}){Text("Share observations")};OutlinedButton(onClick={lab.clear()}){Text("Delete all observations")}}
+                            }else{
+                                PrismPanel("SKIME","Beyond the screen"){PrismWordmark(color=MaterialTheme.colorScheme.onBackground)}
+                                PrismPanel("OUTPUT","Device capability"){
+                                    Text("On-device media preview is available. Physical image projection is not established on this phone.")
+                                    Button(onClick={checks=true}){Text("Device checks")}
+                                    OutlinedButton(onClick={notes=true}){Text("Device observations")}
+                                }
+                                PrismPanel("EXPERIENCE","Launch sound"){Row(verticalAlignment=Alignment.CenterVertically){Text("Signature launch sound",Modifier.weight(1f));Switch(checked=sound,onCheckedChange={sound=it;onSoundChange(it)})};Text("Optional stereo sound on next launch. Respects silent mode and reduced motion.")}
+                                PrismPanel("LOCAL BY DESIGN","Privacy"){Text("Media is stored locally. YouTube opens in an external player only when requested. No account required.")}
+                            }
+                        }
                     }
                 }
             }
@@ -113,7 +132,7 @@ class MainActivity : ComponentActivity() {
 }
 @Composable private fun LabScreen(lab:OpticalLab,reduced:Boolean,entry:Float) {
     var note by remember { mutableStateOf("") }
-    Box(Modifier.graphicsLayer{scaleX=entry;scaleY=entry}){InstrumentHero(reduced || lab.engaged || !lab.foreground)}
+    Text("Device checks do not project media.")
     PrismPanel("01 / LIVE STATE","Instrument status"){Text(lab.status,style=MaterialTheme.typography.titleMedium)}
     PrismPanel("SAFETY / PREPARE","Safe setup") {
     Text("Steady torch only. Never aim at eyes. Use a matte wall; stop if uncomfortable or warm. No projection is established.")
@@ -130,7 +149,7 @@ class MainActivity : ComponentActivity() {
     OutlinedButton(onClick={lab.stop("Manual stop")},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Stop light")}
     Text("15-second maximum · 30-second cooldown · no automatic restart",style=MaterialTheme.typography.bodySmall)
     }
-    PrismPanel("03 / OBSERVATION","Research journal") {
+    PrismPanel("03 / OBSERVATION","Observations") {
     Text("Distance: ${lab.distance} cm",style=MaterialTheme.typography.titleMedium)
     Slider(value=lab.distance.toFloat(),onValueChange={lab.distance=it.toInt()},valueRange=5f..50f,steps=44,enabled=!lab.engaged)
     OutlinedTextField(value=note,onValueChange={note=it.take(500)},label={Text("Describe observed pattern")},enabled=!lab.engaged,modifier=Modifier.fillMaxWidth())
