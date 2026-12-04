@@ -26,6 +26,7 @@ jobs:
       - run: python -m pytest -q research/bundle1
       - run: python research/bundle1/optics.py synthetic
       - run: python design/check_design.py
+      - run: python design/test_prism_glb.py
   ios-probe:
     # Proven MicroAstra Intel runner pool; avoid queued arm64 macOS allocation.
     runs-on: macos-26-intel
@@ -79,6 +80,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 design/generate_prism_glb.py research/bundle1/native/android/src/main/assets/prism.glb
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           curl --fail --location --silent --show-error https://services.gradle.org/distributions/gradle-8.13-bin.zip -o /tmp/gradle.zip

@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
     if(intro) {
         PrismLaunch(previewFrame) { intro=false }
     } else {
-        Scaffold(bottomBar={ Column { if(lab.engaged) Button(onClick={lab.stop("Manual stop")},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,onContainerColor=MaterialTheme.colorScheme.onError),modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp).heightIn(min=48.dp)){Text("STOP LIGHT")} 
+        Scaffold(bottomBar={ Column { if(lab.engaged) Button(onClick={lab.stop("Manual stop")},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError),modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp).heightIn(min=48.dp)){Text("STOP LIGHT")} 
             NavigationBar { listOf("Laboratory","Records","About").forEachIndexed { index,name ->
             NavigationBarItem(selected=tab==index,onClick={if(tab!=index)lab.stop("Left laboratory");tab=index},icon={PrismNavIcon(index)},label={Text(name)})
         } } } }) { padding ->
@@ -63,14 +63,14 @@ class MainActivity : ComponentActivity() {
                 when(tab) {
                     0 -> LabScreen(lab,reduced,entry.value)
                     1 -> {
-                        JournalHero(lab.records.size,reduced || lab.engaged,Modifier.graphicsLayer{scaleX=entry.value;scaleY=entry.value})
+                        JournalHero(lab.records.size,reduced || lab.engaged || !lab.foreground,Modifier.graphicsLayer{scaleX=entry.value;scaleY=entry.value})
                         Text("Local user observations, not calibrated measurements.")
                         if(lab.records.isEmpty()) PrismPanel("LOCAL RECORDS","No observations yet"){Text("Save an observation in the laboratory to begin your research journal.")}
                         lab.records.forEachIndexed { index,record -> PrismPanel("RECORD "+(lab.records.size-index),"User observation"){Text(record)} }
                         if(lab.records.isNotEmpty()) { Button(onClick={share(lab.records.joinToString("\n\n"))}){Text("Share observations")}; OutlinedButton(onClick={lab.clear()}){Text("Delete all observations")} }
                     }
                     else -> {
-                        Box(Modifier.graphicsLayer{scaleX=entry.value;scaleY=entry.value}){InstrumentHero(reduced || lab.engaged)}
+                        Box(Modifier.graphicsLayer{scaleX=entry.value;scaleY=entry.value}){InstrumentHero(reduced || lab.engaged || !lab.foreground)}
                         PrismPanel("IDENTITY","Beyond the screen"){PrismWordmark(color=MaterialTheme.colorScheme.onBackground);Text("Six prismatic blades converge around an open aperture, a symbol of the investigation of light.")}
                         PrismPanel("RESEARCH INTEGRITY","What Optovox does"){Text("Research platform. Steady torch control only; spatial control and physical image projection are not established.")}
                         PrismPanel("LOCAL BY DESIGN","Privacy"){Text("No camera capture, networking or accounts. Observations remain local unless you share them.")}
@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
 }
 @Composable private fun LabScreen(lab:OpticalLab,reduced:Boolean,entry:Float) {
     var note by remember { mutableStateOf("") }
-    Box(Modifier.graphicsLayer{scaleX=entry;scaleY=entry}){InstrumentHero(reduced || lab.engaged)}
+    Box(Modifier.graphicsLayer{scaleX=entry;scaleY=entry}){InstrumentHero(reduced || lab.engaged || !lab.foreground)}
     PrismPanel("01 / LIVE STATE","Instrument status"){Text(lab.status,style=MaterialTheme.typography.titleMedium)}
     PrismPanel("SAFETY / PREPARE","Safe setup") {
     Text("Steady torch only. Never aim at eyes. Use a matte wall; stop if uncomfortable or warm. No projection is established.")

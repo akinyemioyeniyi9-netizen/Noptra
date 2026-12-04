@@ -108,7 +108,7 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
                 Canvas(Modifier.fillMaxSize().graphicsLayer{rotationX=24f*(1-PrismMotion.phase(t,0f,1900f));cameraDistance=14*density}){
                     drawCircle(Brush.linearGradient(listOf(Glacial.copy(alpha=.7f),Color.Transparent,Ember.copy(alpha=.65f))),size.minDimension/2-2f,style=Stroke(2f))
                 }
-                PrismMark(Modifier.size(205.dp),t)
+                PrismGpu(Modifier.size(205.dp),elapsed=t,enabled=t>=1250f)
             }
             PrismWordmark(Modifier.graphicsLayer{alpha=word;translationY=18.dp.toPx()*(1-word)})
             Text("BEYOND THE SCREEN",color=Glacial,letterSpacing=3.sp,fontSize=12.sp,modifier=Modifier.graphicsLayer{alpha=word})
@@ -138,7 +138,7 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
                         drawCircle(Brush.linearGradient(listOf(Glacial.copy(alpha=.65f),Color.White.copy(alpha=.08f),Ember.copy(alpha=.45f))),size.minDimension/2-2f,style=Stroke(2f))
                     }
                 }
-                PrismMark(Modifier.size(145.dp))
+                PrismGpu(Modifier.size(145.dp),tiltX=x,tiltY=y,enabled=!frozen)
             }
             Text("Optical laboratory",color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
             Text("Characterise light. Measure the evidence.",color=Color(0xFFBFCFE7),style=MaterialTheme.typography.bodyMedium)
