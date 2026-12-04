@@ -133,9 +133,9 @@ internal class StudioLibrary(context:Context) {
         playing=false
         automaticPreparing=true;resumeAfterPreview=resume;resumeRequiresAutomatic=requireAutomatic;updateQueueSelection(item)
     }
-    fun isPreviewed(item:StudioItem):Boolean=PlaybackPolicy.canPresent(item.id,items.map{it.id},previewed)
-    val canPresent:Boolean get(){val item=selected ?: return false;return item.kind!=MediaKind.YOUTUBE&&isPreviewed(item)&&!automaticPreparing}
-    val upNext:StudioItem? get(){val item=selected ?: return null;return items.getOrNull(items.indexOf(item)+1)}
+    fun isPreviewed(item:StudioItem)=PlaybackPolicy.canPresent(item.id,items.map{it.id},previewed)
+    val canPresent get()=selected?.let{it.kind!=MediaKind.YOUTUBE&&isPreviewed(it)&&!automaticPreparing}==true
+    val upNext:StudioItem? get()=selected?.let{s->items.getOrNull(items.indexOf(s)+1)}
     fun beginPresentation(){
         if(automaticPreparing)return
         val target=selected ?: return
