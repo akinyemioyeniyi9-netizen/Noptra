@@ -145,7 +145,7 @@ struct InstrumentHero:View {
                 .gesture(DragGesture().onChanged {v in if !frozen {tilt=CGSize(width:max(-14,min(14,v.translation.width/5)),height:max(-14,min(14,-v.translation.height/5)))}}.onEnded {_ in withAnimation(frozen ? nil : .spring(response:0.45,dampingFraction:0.65)){tilt = .zero}})
                 .accessibilityHidden(true)
             Text("Beyond the screen").font(.title.bold()).foregroundStyle(.white)
-            Text("Your photos and videos, ready to play.").font(.subheadline).foregroundStyle(Color(red:0.75,green:0.83,blue:0.92))
+            Text("Your media and documents.").font(.subheadline).foregroundStyle(Color(red:0.75,green:0.83,blue:0.92))
         }.padding(22).background { ZStack {midnight; OpticalDepth(frozen:frozen)} }.clipShape(RoundedRectangle(cornerRadius:26))
             .overlay(RoundedRectangle(cornerRadius:26).strokeBorder(LinearGradient(colors:[glacial.opacity(0.65),.clear,ember.opacity(0.4)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1))
     }

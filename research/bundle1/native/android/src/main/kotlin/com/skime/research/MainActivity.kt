@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
         val reduced=runCatching { Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f }.getOrDefault(false) || getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode==true
         val previewTab=if(BuildConfig.DEBUG && intent.hasExtra("skimeTab")) intent.getIntExtra("skimeTab",0).coerceIn(0,2) else null
         val previewFrame=if(BuildConfig.DEBUG && intent.hasExtra("skimeFrame")) intent.getIntExtra("skimeFrame",2600).coerceIn(0,2600).toFloat() else null
-        setContent { val dark=isSystemInDarkTheme(); MaterialTheme(colorScheme=if(dark) DarkColors else LightColors) { Root(lab,library,reduced,previewTab,previewFrame,experiencePrefs.getBoolean("launch_sound",false),{ experiencePrefs.edit().putBoolean("launch_sound",it).apply() },{ playLaunchSound() },{ stopLaunchSound() },{ intro -> WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBars=!intro && !dark; WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightNavigationBars=!intro && !dark }) { share(it) } } }
+        setContent { val dark=isSystemInDarkTheme(); MaterialTheme(colorScheme=if(dark) DarkColors else LightColors) { Root(lab,library,reduced,previewTab,previewFrame,experiencePrefs.getBoolean("launch_sound",false),{ experiencePrefs.edit().putBoolean("launch_sound",it).apply() },{ playLaunchSound() },{ stopLaunchSound() },{ intro -> WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBars=!intro && !dark; WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightNavigationBars=false }) { share(it) } } }
     }
     override fun onResume() { super.onResume(); lab.foreground=true; lab.refresh() }
     override fun onPause() { stopLaunchSound(); lab.foreground=false; lab.stop("Application inactive"); super.onPause() }
@@ -117,8 +117,9 @@ class MainActivity : ComponentActivity() {
                                 PrismPanel("SKIME","Beyond the screen"){PrismWordmark(color=MaterialTheme.colorScheme.onBackground)}
                                 PrismPanel("OUTPUT","Device capability"){
                                     Text("On-device media preview is available. Physical image projection is not established on this phone.")
-                                    Button(onClick={checks=true}){Text("Device checks")}
-                                    OutlinedButton(onClick={notes=true}){Text("Device observations")}
+                                    var advanced by remember{mutableStateOf(false)}
+                                    TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Hide advanced diagnostics" else "Advanced diagnostics")}
+                                    if(advanced){Button(onClick={checks=true}){Text("Device checks")};OutlinedButton(onClick={notes=true}){Text("Device observations")}}
                                 }
                                 PrismPanel("EXPERIENCE","Launch sound"){Row(verticalAlignment=Alignment.CenterVertically){Text("Signature launch sound",Modifier.weight(1f));Switch(checked=sound,onCheckedChange={sound=it;onSoundChange(it)})};Text("Optional stereo sound on next launch. Respects silent mode and reduced motion.")}
                                 PrismPanel("LOCAL BY DESIGN","Privacy"){Text("Media is stored locally. YouTube opens in an external player only when requested. No account required.")}

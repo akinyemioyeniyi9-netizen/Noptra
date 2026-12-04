@@ -1,0 +1,173 @@
+package com.skime.research
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.zip.ZipFile
+import javax.xml.parsers.SAXParserFactory
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
+import org.xml.sax.helpers.DefaultHandler
+
+private data class RenderedPage(val bitmap:Bitmap,val count:Int)
+private fun renderPDF(file:File,index:Int):RenderedPage{
+    ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use{fd->
+        PdfRenderer(fd).use{renderer->
+            require(renderer.pageCount>0){"Empty PDF"}
+            renderer.openPage(index.coerceIn(0,renderer.pageCount-1)).use{page->
+                val ratio=1600f/maxOf(page.width,page.height)
+                val bitmap=Bitmap.createBitmap((page.width*ratio).toInt().coerceAtLeast(1),(page.height*ratio).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(android.graphics.Color.WHITE)
+                page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                return RenderedPage(bitmap,renderer.pageCount)
+            }
+        }
+    }
+}
+@Composable private fun PDFPresentation(file:File,foreground:Boolean){
+    var page by remember(file){mutableIntStateOf(0)}
+    var count by remember(file){mutableIntStateOf(0)}
+    var rotate by remember(file){mutableIntStateOf(0)}
+    var zoom by remember(file){mutableFloatStateOf(1f)}
+    var auto by remember(file){mutableStateOf(false)}
+    var interval by remember(file){mutableFloatStateOf(5f)}
+    var failed by remember(file,page){mutableStateOf(false)}
+    val result by produceState<RenderedPage?>(null,file,page){
+        value=null
+        val loaded=withContext(Dispatchers.IO){runCatching{renderPDF(file,page)}}
+        value=loaded.getOrNull();failed=loaded.isFailure
+        value?.let{count=it.count}
+    }
+    if(failed)Text("PDF unavailable: damaged, empty or password protected.")
+    else if(result==null)CircularProgressIndicator()
+    else{
+        Box(Modifier.fillMaxWidth().heightIn(min=240.dp).horizontalScroll(rememberScrollState())){
+            Image(result!!.bitmap.asImageBitmap(),"PDF page "+(page+1),Modifier.fillMaxWidth().heightIn(max=600.dp).graphicsLayer{rotationZ=rotate.toFloat();scaleX=zoom;scaleY=zoom;clip=true},contentScale=ContentScale.Fit)
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            OutlinedButton(onClick={page--},enabled=page>0){Text("Previous")}
+            Text("Page "+(page+1)+" / "+count,Modifier.padding(top=12.dp))
+            OutlinedButton(onClick={page++},enabled=page+1<count){Text("Next")}
+        }
+        Text("Zoom: "+String.format(java.util.Locale.ROOT,"%.1f×",zoom))
+        Slider(value=zoom,onValueChange={zoom=it},valueRange=1f..3f)
+        OutlinedButton(onClick={rotate=(rotate+90)%360}){Text("Rotate")}
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Auto advance");Switch(checked=auto,onCheckedChange={auto=it})}
+        if(auto){Text("Every "+interval.toInt()+" seconds");Slider(value=interval,onValueChange={interval=it},valueRange=3f..30f,steps=26)}
+    }
+    LaunchedEffect(auto,interval,foreground,count){
+        while(auto&&foreground&&count>0){
+            delay(interval.toLong()*1000)
+            if(page+1<count)page++ else {auto=false;break}
+        }
+    }
+}
+private fun extractXml(zip:ZipFile,path:String):String {
+    val entry=zip.getEntry(path) ?: error("Document component missing")
+    require(entry.size in 1..2_000_000){"Document component exceeds preview limit"}
+    val factory=SAXParserFactory.newInstance()
+    factory.isNamespaceAware=true
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl",true)
+    factory.setFeature("http://xml.org/sax/features/external-general-entities",false)
+    factory.setFeature("http://xml.org/sax/features/external-parameter-entities",false)
+    val parser=factory.newSAXParser()
+    val text=StringBuilder()
+    var inside=0
+    val handler=object:DefaultHandler(){
+        override fun startElement(uri:String?,localName:String?,qName:String?,attributes:Attributes?){
+            if(localName in setOf("t","p","v","h","span","text"))inside++
+        }
+        override fun characters(ch:CharArray,start:Int,length:Int){
+            if(inside>0&&text.length<100_000)text.append(ch,start,minOf(length,100_000-text.length))
+        }
+        override fun endElement(uri:String?,localName:String?,qName:String?){
+            if(localName in setOf("t","p","v","h","span","text")){inside=(inside-1).coerceAtLeast(0);if(localName in setOf("p","v","h"))text.append('\n')}
+            require(text.length<=110_000){"Document text exceeds preview limit"}
+        }
+    }
+    val bytes=zip.getInputStream(entry).use{input->
+        val buffer=java.io.ByteArrayOutputStream()
+        val chunk=ByteArray(8192)
+        var total=0
+        while(true){val n=input.read(chunk);if(n<0)break;total+=n;require(total<=2_000_000){"Expanded document exceeds limit"};buffer.write(chunk,0,n)}
+        buffer.toByteArray()
+    }
+    parser.parse(InputSource(bytes.inputStream()),handler)
+    return text.toString().trim()
+}
+private fun documentSections(file:File):List<String>{
+    val ext=file.extension.lowercase()
+    if(ext in DocumentPolicy.textExtensions){
+        require(file.length() in 1..2_000_000){"Text preview exceeds 2 MB"}
+        return listOf(file.readText(Charsets.UTF_8))
+    }
+    if(ext !in setOf("docx","pptx","ppsx","xlsx","odt","odp","ods"))return emptyList()
+    ZipFile(file).use{zip->
+        require(zip.size()<=2048){"Document has too many components"}
+        val names=zip.entries().toList().map{it.name}
+        val paths=when(ext){
+            "docx"->listOf("word/document.xml")
+            "pptx","ppsx"->DocumentPolicy.orderedSlidePaths(names).take(100)
+            "xlsx"->listOf("xl/sharedStrings.xml").filter{it in names}+names.filter{Regex("xl/worksheets/sheet[0-9]+\\.xml").matches(it)}.sorted().take(50)
+            else->listOf("content.xml")
+        }
+        require(paths.isNotEmpty()){"No supported document text"}
+        var total=0
+        return paths.map{path->
+            val entry=zip.getEntry(path) ?: error("Missing document component")
+            require(entry.size in 1..2_000_000){"Document component exceeds limit"}
+            total+=entry.size.toInt()
+            require(total<=8_000_000){"Document expanded preview exceeds 8 MB"}
+            extractXml(zip,path).take(100_000)
+        }
+    }
+}
+@Composable internal fun DocumentPresentation(file:File,foreground:Boolean){
+    val context=LocalContext.current
+    var error by remember(file){mutableStateOf("")}
+    if(file.extension.equals("pdf",true)){PDFPresentation(file,foreground);return}
+    var loaded by remember(file){mutableStateOf(false)}
+    val sections by produceState<List<String>>(emptyList(),file){
+        val data=withContext(Dispatchers.IO){runCatching{documentSections(file)}}
+        value=data.getOrDefault(emptyList());loaded=true
+    }
+    var section by remember(file){mutableIntStateOf(0)}
+    if(!loaded)CircularProgressIndicator()
+    else if(sections.isNotEmpty()){
+        Text(if(file.extension.lowercase() in DocumentPolicy.textExtensions)"Text preview" else "Text-only extract · original layout and animations are not reproduced",style=MaterialTheme.typography.bodySmall)
+        Text(sections[section].ifBlank{"No readable text in this section"},modifier=Modifier.fillMaxWidth().heightIn(max=380.dp).verticalScroll(rememberScrollState()).padding(8.dp))
+        if(sections.size>1){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                OutlinedButton(onClick={section--},enabled=section>0){Text("Previous")}
+                Text((section+1).toString()+" / "+sections.size,Modifier.padding(top=12.dp))
+                OutlinedButton(onClick={section++},enabled=section+1<sections.size){Text("Next")}
+            }
+        }
+    }else Text("This document is saved. A compatible installed application is needed for preview.")
+    OutlinedButton(onClick={
+        runCatching{
+            val uri=FileProvider.getUriForFile(context,context.packageName+".documents",file)
+            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,DocumentPolicy.mime(file.extension)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }.onFailure{error="No compatible document viewer installed"}
+    }){Text("Open original in compatible app")}
+    if(error.isNotEmpty())Text(error)
+}
