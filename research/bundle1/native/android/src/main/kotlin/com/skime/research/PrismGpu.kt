@@ -73,6 +73,16 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
         val scene=assetName.removePrefix("audio_scene_").removeSuffix(".glb")
         android.util.Log.i("SkimeAudit","SKIME_GPU_BOUNDS scene="+scene+" x="+location[0]+" y="+location[1]+" w="+width+" h="+height)
         boundsReported=true
+        viewer?.let{mv->
+            val rm=mv.engine.renderableManager;val ents=mv.asset?.renderableEntities
+            android.util.Log.i("SkimeAudit","SKIME_DIAG renderables="+(ents?.size?:-1)+" sceneCount="+mv.scene.renderableCount+" vp="+mv.view.viewport.width+"x"+mv.view.viewport.height+" boxes="+(ents?.joinToString{e->val bx=com.google.android.filament.Box();rm.getAxisAlignedBoundingBox(rm.getInstance(e),bx);bx.center.joinToString(",")+"/"+bx.halfExtent.joinToString(",")}))
+            mv.debugGetNextFrameCallback{bmp->
+                val w=bmp.width;val h=bmp.height;val px=IntArray(w*h);bmp.getPixels(px,0,w,0,0,w,h)
+                var red=0;var lit=0;var black=0
+                for(c in px){val r=(c shr 16) and 255;val g=(c shr 8) and 255;val bl=c and 255;if(r>100&&g<30&&bl<30)red++ else if(maxOf(r,g,bl)>45)lit++ else black++}
+                android.util.Log.i("SkimeAudit","SKIME_DIAG readPixels "+w+"x"+h+" clearRed="+red+" otherLit="+lit+" black="+black+" center="+Integer.toHexString(px[(h/2)*w+w/2]))
+            }
+        }
         for(delay in longArrayOf(300,1500,3000))postDelayed({
             val b=getBitmap(64,64)
             if(b==null)android.util.Log.i("SkimeAudit","SKIME_DIAG t="+delay+" bitmap=null") else {
@@ -96,7 +106,7 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
             m.view.blendMode=if(audioScene)com.google.android.filament.View.BlendMode.OPAQUE else com.google.android.filament.View.BlendMode.TRANSLUCENT
             viewer=m
             m.autoPlayAnimations=false
-            m.renderer.clearOptions=Renderer.ClearOptions(0.0,0.0,0.0,if(audioScene)1.0 else 0.0,0,true,true)
+            m.renderer.clearOptions=Renderer.ClearOptions(if(audioScene)0.5 else 0.0,0.0,0.0,if(audioScene)1.0 else 0.0,0,true,true)
             val lm=engine.lightManager
             val li=lm.getInstance(m.light)
             lm.setDirection(li,-.36f,-.48f,-.8f)

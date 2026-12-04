@@ -1,7 +1,7 @@
 name: Bundle 1 integrated research and runtime verification
 on:
   push:
-    branches: ['diag/e-pixels']
+    branches: ['diag/f-render']
 permissions:
   contents: read
 concurrency:
