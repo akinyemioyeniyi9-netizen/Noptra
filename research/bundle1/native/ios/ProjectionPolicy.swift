@@ -57,6 +57,42 @@ enum StagePolicy {
     // Clamps a page step from the phone console to the document's page range.
     static func page(_ current:Int,step:Int,count:Int)->Int{count>0 ? min(count-1,max(0,current+step)):0}
 }
+// Projection Lab: pure measurement rules. The back camera only senses light; it never projects.
+enum ProjectionLabPolicy {
+    static let burstSeconds=2.0
+    static let rates:[Double]=[2,5,10,20]
+    static func rateAllowed(_ rate:Double)->Bool{rates.contains(rate)}
+    // Throw ratio a lens or projector needs for the 14-inch target image at this distance.
+    static func throwRatio(distanceCM:Double)->Double?{distanceCM.isFinite && distanceCM>0 ? distanceCM/ProjectorGeometry.widthCM:nil}
+    // Camera focus distance in dioptres to centimetres.
+    static func distanceCM(diopters:Double)->Double?{diopters.isFinite && diopters>0 ? 100/diopters:nil}
+    // Angle between the camera axis and the wall's normal: 0 means square-on.
+    static func angleDegrees(normalDot:Double)->Double?{normalDot.isFinite ? acos(min(1,abs(normalDot)))*180 / .pi:nil}
+    // Camera-axis elevation from a gravity vector that points up (Android TYPE_GRAVITY): 0 is level, negative points down.
+    static func elevationDegrees(gravityZ:Double,magnitude:Double)->Double?{magnitude.isFinite && magnitude>0 && gravityZ.isFinite ? asin(min(1,max(-1,-gravityZ/magnitude)))*180 / .pi:nil}
+    // Mean luma, 0 to 100.
+    static func brightness(_ luma:[UInt8])->Double?{luma.isEmpty ? nil:Double(luma.reduce(0){$0+Int($1)})/Double(luma.count)/255*100}
+    // Mean absolute neighbour difference on a small luma grid, 0 to 100: higher means sharper.
+    static func sharpness(_ luma:[UInt8],width:Int,height:Int)->Double?{
+        guard width>1,height>1,luma.count>=width*height else{return nil}
+        var total=0,count=0
+        for y in 0..<height-1{for x in 0..<width-1{
+            let v=Int(luma[y*width+x])
+            total+=abs(v-Int(luma[y*width+x+1]))+abs(v-Int(luma[(y+1)*width+x]));count+=2
+        }}
+        return min(100,Double(total)/Double(count)/255*400)
+    }
+    // Counts flashes in a brightness trace with hysteresis between 40% and 60% of its range.
+    static func flashes(_ samples:[Double])->Int{
+        let values=samples.filter{$0.isFinite}
+        guard let low=values.min(),let high=values.max(),high-low>=2 else{return 0}
+        let up=low+(high-low)*0.6,down=low+(high-low)*0.4
+        var on=false,count=0
+        for v in values{if !on && v>=up{on=true;count+=1}else if on && v<=down{on=false}}
+        return count
+    }
+    static func observedRate(flashes:Int,seconds:Double)->Double{seconds>0 && seconds.isFinite ? Double(flashes)/seconds:0}
+}
 func formatElapsed(_ interval:TimeInterval)->String{
     let seconds=Int(max(0,interval))
     return seconds>=3600 ? String(format:"%d:%02d:%02d",seconds/3600,seconds%3600/60,seconds%60):String(format:"%02d:%02d",seconds/60,seconds%60)

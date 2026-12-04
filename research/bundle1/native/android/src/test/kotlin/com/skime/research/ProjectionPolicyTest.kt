@@ -28,6 +28,17 @@ class ProjectionPolicyTest {
         assertFalse(StagePolicy.showsContent(false,true));assertFalse(StagePolicy.showsContent(true,false))
         assertEquals(0,StagePolicy.page(0,-1,5));assertEquals(4,StagePolicy.page(4,1,5));assertEquals(3,StagePolicy.page(2,1,5));assertEquals(0,StagePolicy.page(3,1,0))
     }
+    @Test fun projectionLabRules() {
+        assertTrue(ProjectionLabPolicy.rateAllowed(10));assertFalse(ProjectionLabPolicy.rateAllowed(40))
+        assertEquals(1.0,ProjectionLabPolicy.throwRatio(31.0)!!,0.01);assertNull(ProjectionLabPolicy.throwRatio(0.0))
+        assertEquals(40.0,ProjectionLabPolicy.distanceCM(2.5)!!,1e-9);assertNull(ProjectionLabPolicy.distanceCM(0.0))
+        assertEquals(0.0,ProjectionLabPolicy.angleDegrees(1.0)!!,1e-6);assertEquals(90.0,ProjectionLabPolicy.angleDegrees(0.0)!!,1e-6)
+        assertEquals(0.0,ProjectionLabPolicy.elevationDegrees(0.0,9.8)!!,1e-6);assertEquals(-90.0,ProjectionLabPolicy.elevationDegrees(9.8,9.8)!!,1e-6)
+        assertEquals(100.0,ProjectionLabPolicy.brightness(intArrayOf(255,255))!!,1e-9);assertNull(ProjectionLabPolicy.brightness(IntArray(0)))
+        assertEquals(0.0,ProjectionLabPolicy.sharpness(intArrayOf(0,0,0,0),2,2)!!,1e-9);assertTrue(ProjectionLabPolicy.sharpness(intArrayOf(0,255,255,0),2,2)!!>90)
+        assertEquals(3,ProjectionLabPolicy.flashes(listOf(0.0,0.0,50.0,50.0,0.0,0.0,50.0,0.0,50.0,0.0)));assertEquals(0,ProjectionLabPolicy.flashes(listOf(10.0,10.5,10.0)))
+        assertEquals(5.0,ProjectionLabPolicy.observedRate(10,2.0),1e-9)
+    }
     @Test fun elapsedFormat() {
         assertEquals("00:00",formatElapsed(-5))
         assertEquals("01:05",formatElapsed(65_000))

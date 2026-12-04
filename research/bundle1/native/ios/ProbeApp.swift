@@ -59,6 +59,7 @@ struct RootView: View {
     @StateObject private var library = StudioLibrary()
     @State private var checks = false
     @State private var notes = false
+    @State private var projectionLab = false
     @Environment(\.colorScheme) private var scheme
     @AppStorage("skime.launchSoundEnabled") private var launchSoundEnabled = false
     @State private var launchPlayer: AVAudioPlayer?
@@ -74,8 +75,8 @@ struct RootView: View {
             } else {
                 VStack(spacing:0) {
                     HStack {
-                        if tab==2 && (checks || notes) {Button {lab.stop("Left device checks");checks=false;notes=false} label:{Image(systemName:"chevron.left").frame(width:44,height:44)}}
-                        Text(tab==0 ? "Skime" : tab==1 ? "Library" : checks ? "Device checks" : notes ? "Observations" : "Settings").font(.title2.bold())
+                        if tab==2 && (checks || notes || projectionLab) {Button {lab.stop("Left device checks");checks=false;notes=false;projectionLab=false} label:{Image(systemName:"chevron.left").frame(width:44,height:44)}}
+                        Text(tab==0 ? "Skime" : tab==1 ? "Library" : checks ? "Device checks" : notes ? "Observations" : projectionLab ? "Projection Lab" : "Settings").font(.title2.bold())
                         Spacer()
                     }.padding(.horizontal,18).padding(.vertical,10).background(scheme == .dark ? midnight : Color.white)
                     Divider()
@@ -84,7 +85,8 @@ struct RootView: View {
                         else if tab==1 {StudioLibraryScreen(library:library,open:{tab=0}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled && PreviewRoute.fixture==nil {PreviewRoute.markReady("tab-1")}}}
                         else if checks {LabView(lab:lab)}
                         else if notes {RecordsView(lab:lab)}
-                        else {AboutView(library:library,openChecks:{checks=true},openNotes:{notes=true}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled && PreviewRoute.fixture==nil {PreviewRoute.markReady("tab-2")}}}
+                        else if projectionLab {ProjectionLabView(lab:lab)}
+                        else {AboutView(library:library,openChecks:{checks=true},openNotes:{notes=true},openProjectionLab:{projectionLab=true}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled && PreviewRoute.fixture==nil {PreviewRoute.markReady("tab-2")}}}
                     }.frame(maxWidth:.infinity,maxHeight:.infinity)
                     if lab.engaged {
                         Button {lab.stop("Manual stop")} label:{Label("STOP LIGHT",systemImage:"stop.fill").font(.headline).frame(maxWidth:.infinity,minHeight:48)}.buttonStyle(.borderedProminent).tint(.red).padding(8)
@@ -184,7 +186,7 @@ struct RootView: View {
     private let tabIcons=["play.rectangle","photo.on.rectangle","gearshape"]
     private func chooseTab(_ n:Int){
         if tab != n{lab.stop("Left device checks");library.endPresentation()}
-        checks=false;notes=false;tab=n
+        checks=false;notes=false;projectionLab=false;tab=n
     }
     @ViewBuilder private var navigationBar:some View{
         if textSize.isAccessibilitySize{
@@ -314,6 +316,7 @@ struct AboutView: View {
     @ObservedObject var library:StudioLibrary
     var openChecks:()->Void
     var openNotes:()->Void
+    var openProjectionLab:()->Void
     @AppStorage("skime.launchSoundEnabled") private var launchSoundEnabled = false
     @AppStorage("skime.projectorMode") private var projectorMode = true
     @Environment(\.colorScheme) private var scheme
@@ -325,6 +328,7 @@ struct AboutView: View {
                 PrismPanel(title:"OUTPUT",subtitle:"Device capability") {
                     Text("On-device media preview is available. Physical image projection is not established on this phone.")
                     DisclosureGroup("Advanced diagnostics") {
+                        Button("Projection Lab",action:openProjectionLab).buttonStyle(.bordered)
                         Button("Device checks",action:openChecks).buttonStyle(.bordered)
                         Button("Device observations",action:openNotes).buttonStyle(.bordered)
                     }
