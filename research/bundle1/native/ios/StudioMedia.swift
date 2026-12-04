@@ -346,7 +346,7 @@ struct ProjectorScreen:View {
     @ViewBuilder private var workspacePreview:some View{
         if let item=library.selected,let url=library.url(item) {
             VStack(alignment:.leading,spacing:12){
-                if library.pendingNext != nil || library.confirmedNext != nil {NextPresentationChoice(library:library).transition(reduced ? .identity:.opacity.combined(with:.move(edge:.top)))}
+                if library.pendingNext != nil || library.confirmedNext != nil {NextPresentationChoice(library:library).transition(reduced ? AnyTransition.identity:AnyTransition.opacity.combined(with:AnyTransition.move(edge:.top)))}
                 if library.pendingNext==nil,let target=library.presentationTarget{
                     let layout=textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing:8)):AnyLayout(HStackLayout(spacing:8))
                     layout{
