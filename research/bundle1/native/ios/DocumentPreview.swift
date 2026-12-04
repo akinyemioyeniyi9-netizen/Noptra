@@ -24,8 +24,9 @@ struct PDFPresentation:View {
     @State private var document:PDFDocument?
     @State private var page=0
     @State private var rotate=0
-    @State private var auto=false
-    @State private var interval=5.0
+    @ObservedObject var library:StudioLibrary
+    let item:StudioItem
+    @State private var settings=false
     @Environment(\.scenePhase) private var phase
     var body:some View {
         VStack(spacing:10){
@@ -41,21 +42,23 @@ struct PDFPresentation:View {
                 HStack {
                     Button {rotate=(rotate+90)%360} label:{Label("Rotate",systemImage:"rotate.right")}
                     Spacer()
-                    Toggle("Auto advance",isOn:$auto).fixedSize(horizontal:false,vertical:true)
+                    Button{settings=true}label:{Label("Preferences",systemImage:"slider.horizontal.3")}
                 }.font(.callout)
-                if auto {Stepper("Every \(Int(interval)) seconds",value:$interval,in:3...30,step:1)}
+                PlaybackTransport(library:library,item:item)
             } else {ContentUnavailableView("PDF unavailable",systemImage:"doc.badge.ellipsis",description:Text("The file may be damaged, empty or password protected."))}
         }
         .task(id:url){document=PDFDocument(url:url);page=0}
-        .task(id:"\(auto)-\(interval)-\(phase)"){
-            guard auto,phase == .active else{return}
+        .sheet(isPresented:$settings){PlaybackPreferencesSheet(library:library,kind:.document,item:item)}
+        .task(id:"\(library.playing)-\(library.preferences(item).automatic)-\(library.preferences(item).duration)-\(phase)-\(settings)"){
+            guard library.playing,library.preferences(item).automatic,phase == .active,!settings else{return}
             while !Task.isCancelled {
-                do {try await Task.sleep(for:.seconds(interval))}catch{return}
-                guard let doc=document,page+1<doc.pageCount else{auto=false;return}
+                do {try await Task.sleep(for:.seconds(PlaybackPolicy.duration(library.preferences(item).duration)))}catch{return}
+                guard let doc=document,!doc.isLocked,doc.pageCount>0 else{return}
+                guard page+1<doc.pageCount else{library.advance(1,automatic:true);return}
                 page+=1
             }
         }
-        .onDisappear{auto=false}
+        .onChange(of:phase){_,v in if v != .active{library.playing=false}}
     }
 }
 private struct QuickLookSurface:UIViewControllerRepresentable {
@@ -76,12 +79,16 @@ private struct QuickLookSurface:UIViewControllerRepresentable {
 }
 struct DocumentPresentation:View {
     let url:URL
+    @ObservedObject var library:StudioLibrary
+    let item:StudioItem
+    @State private var settings=false
     @State private var text:String?
     @State private var failed=false
     var body:some View {
         let ext=url.pathExtension.lowercased()
-        if ext=="pdf"{PDFPresentation(url:url)}
-        else if DocumentPolicy.textExtensions.contains(ext) {
+        if ext=="pdf"{PDFPresentation(url:url,library:library,item:item)}
+        else { VStack(spacing:10){
+        if DocumentPolicy.textExtensions.contains(ext) {
             ScrollView([.vertical,.horizontal]){
                 if let text=text{Text(text).font(.body.monospaced()).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(10)}
                 else if failed{Text("Text preview unavailable or exceeds 2 MB.")}
@@ -104,6 +111,11 @@ struct DocumentPresentation:View {
                 ContentUnavailableView("Preview unavailable",systemImage:"doc",description:Text("This file is saved. Open it in a compatible application."))
                 ShareLink(item:url){Label("Open or share file",systemImage:"square.and.arrow.up")}
             }
+        }
+        PlaybackTransport(library:library,item:item,toggle:false)
+        Button{settings=true}label:{Label("Document preferences",systemImage:"slider.horizontal.3")}.buttonStyle(.bordered)
+        Text("Manual advancement for this preview").font(.caption).foregroundStyle(.secondary)
+        }.sheet(isPresented:$settings){PlaybackPreferencesSheet(library:library,kind:.document,item:item)}
         }
     }
 }

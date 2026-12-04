@@ -62,7 +62,7 @@ struct RootView: View {
                         else if tab==1 {StudioLibraryScreen(library:library,open:{tab=0}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled {PreviewRoute.markReady("tab-1")}}}
                         else if checks {LabView(lab:lab)}
                         else if notes {RecordsView(lab:lab)}
-                        else {AboutView(openChecks:{checks=true},openNotes:{notes=true}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled {PreviewRoute.markReady("tab-2")}}}
+                        else {AboutView(library:library,openChecks:{checks=true},openNotes:{notes=true}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled {PreviewRoute.markReady("tab-2")}}}
                     }.frame(maxWidth:.infinity,maxHeight:.infinity)
                     if lab.engaged {
                         Button {lab.stop("Manual stop")} label:{Label("STOP LIGHT",systemImage:"stop.fill").font(.headline).frame(maxWidth:.infinity,minHeight:48)}.buttonStyle(.borderedProminent).tint(.red).padding(8)
@@ -189,6 +189,7 @@ struct RecordsView: View {
     }
 }
 struct AboutView: View {
+    @ObservedObject var library:StudioLibrary
     var openChecks:()->Void
     var openNotes:()->Void
     @AppStorage("skime.launchSoundEnabled") private var launchSoundEnabled = false
@@ -197,6 +198,7 @@ struct AboutView: View {
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
+                PrismPanel(title:"PLAYBACK",subtitle:"Playback preferences") {GlobalPlaybackSettings(library:library)}
                 PrismPanel(title:"IDENTITY",subtitle:"Beyond the screen") {
                     PrismWordmark()
                     Text("Inspired by the Scots word skime, a gleam or flash of light. Six prismatic blades converge around an open aperture.")
