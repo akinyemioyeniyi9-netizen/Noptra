@@ -43,6 +43,18 @@ internal data class ProjectionSettings(
         }
     }
 }
+// External screen stage: pure rules shared by the phone console and the stage. No display access.
+internal object StagePolicy {
+    // Maps a touch on the phone's pointer pad to a 0..1 position on the external screen.
+    fun normalize(x:Float,y:Float,width:Float,height:Float):Pair<Float,Float>?{
+        if(!(width>0f&&height>0f)||!x.isFinite()||!y.isFinite()||!width.isFinite()||!height.isFinite())return null
+        return Pair((x/width).coerceIn(0f,1f),(y/height).coerceIn(0f,1f))
+    }
+    // The stage shows content only while a presentation runs and a screen is connected.
+    fun showsContent(connected:Boolean,presenting:Boolean)=connected&&presenting
+    // Clamps a page step from the phone console to the document's page range.
+    fun page(current:Int,step:Int,count:Int)=if(count>0)(current+step).coerceIn(0,count-1) else 0
+}
 internal object VideoLinks {
     fun canonical(input:String):String? = runCatching {
         val u=URI(input.trim())

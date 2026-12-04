@@ -19,6 +19,15 @@ class ProjectionPolicyTest {
         assertEquals(ProjectionSettings(),ProjectionSettings.decode("garbage"))
         assertEquals(ProjectionSettings(),ProjectionSettings.decode(null))
     }
+    @Test fun stageRules() {
+        assertEquals(Pair(0.5f,0.5f),StagePolicy.normalize(50f,25f,100f,50f))
+        assertEquals(Pair(0f,1f),StagePolicy.normalize(-10f,900f,100f,50f))
+        assertNull(StagePolicy.normalize(1f,1f,0f,50f))
+        assertNull(StagePolicy.normalize(Float.NaN,1f,10f,10f))
+        assertTrue(StagePolicy.showsContent(true,true))
+        assertFalse(StagePolicy.showsContent(false,true));assertFalse(StagePolicy.showsContent(true,false))
+        assertEquals(0,StagePolicy.page(0,-1,5));assertEquals(4,StagePolicy.page(4,1,5));assertEquals(3,StagePolicy.page(2,1,5));assertEquals(0,StagePolicy.page(3,1,0))
+    }
     @Test fun elapsedFormat() {
         assertEquals("00:00",formatElapsed(-5))
         assertEquals("01:05",formatElapsed(65_000))

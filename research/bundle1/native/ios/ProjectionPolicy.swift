@@ -45,6 +45,18 @@ struct ProjectionSettings:Equatable {
         return ProjectionSettings(mode:mode,mirror:parts[1]=="true",flip:parts[2]=="true",keystoneH:Int(parts[3]) ?? 0,keystoneV:Int(parts[4]) ?? 0,margin:Int(parts[5]) ?? 0).normalized()
     }
 }
+// External screen stage: pure rules shared by the phone console and the stage. No display access.
+enum StagePolicy {
+    // Maps a touch on the phone's pointer pad to a 0...1 position on the external screen.
+    static func normalize(x:Double,y:Double,width:Double,height:Double)->CGPoint?{
+        guard width>0,height>0,x.isFinite,y.isFinite,width.isFinite,height.isFinite else{return nil}
+        return CGPoint(x:min(1,max(0,x/width)),y:min(1,max(0,y/height)))
+    }
+    // The stage shows content only while a presentation runs and a screen is connected.
+    static func showsContent(connected:Bool,presenting:Bool)->Bool{connected && presenting}
+    // Clamps a page step from the phone console to the document's page range.
+    static func page(_ current:Int,step:Int,count:Int)->Int{count>0 ? min(count-1,max(0,current+step)):0}
+}
 func formatElapsed(_ interval:TimeInterval)->String{
     let seconds=Int(max(0,interval))
     return seconds>=3600 ? String(format:"%d:%02d:%02d",seconds/3600,seconds%3600/60,seconds%60):String(format:"%02d:%02d",seconds/60,seconds%60)

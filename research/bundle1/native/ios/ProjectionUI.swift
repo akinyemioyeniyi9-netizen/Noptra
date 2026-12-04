@@ -37,7 +37,7 @@ struct ProjectionCard:View {
             HStack(spacing:8){
                 VStack(alignment:.leading,spacing:2){
                     Text(output.connected ? "External screen connected":"No external screen").font(.headline)
-                    Text(output.connected ? "Presenting full screen shows on the connected screen.":"Connect over USB-C or HDMI, or use AirPlay.").font(.caption).foregroundStyle(.secondary)
+                    Text(output.connected ? "Full screen plays on the connected screen. Your phone becomes the remote.":"Connect over USB-C or HDMI, or use AirPlay.").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength:4)
                 AirPlayPicker().frame(width:44,height:44).accessibilityLabel("Choose AirPlay screen")
@@ -144,8 +144,10 @@ struct AirPlayPicker:UIViewRepresentable {
     @Published var blackout=false
     @Published var pointer=false
     @Published var pointerAt:CGPoint?
+    // Pointer position on an external screen, 0...1 on each axis.
+    @Published var remotePointer:CGPoint?
     @Published private(set) var startedAt=Date()
-    func reset(){blackout=false;pointer=false;pointerAt=nil;startedAt=Date()}
+    func reset(){blackout=false;pointer=false;pointerAt=nil;remotePointer=nil;startedAt=Date()}
 }
 struct PresenterBar:View {
     @ObservedObject var state:PresenterState

@@ -256,11 +256,18 @@ struct StudioPreview:View {
     let item:StudioItem
     let url:URL
     var fullScreen=false
+    // Stage: content only, for an external screen. Controls stay on the phone.
+    var stage=false
     var body:some View {
         switch item.kind {
-        case .photo: ImagePresentation(library:library,item:item,url:url,fullScreen:fullScreen)
-        case .video,.audio: NativeMediaPresentation(library:library,item:item,url:url,fullScreen:fullScreen)
-        case .document: DocumentPresentation(url:url,library:library,item:item)
+        case .photo: ImagePresentation(library:library,item:item,url:url,fullScreen:fullScreen,stage:stage)
+        case .video,.audio: NativeMediaPresentation(library:library,item:item,url:url,fullScreen:fullScreen,stage:stage)
+        case .document: DocumentPresentation(url:url,library:library,item:item,stage:stage)
+        case .youtube where stage:
+            VStack(spacing:12){
+                Image(systemName:"play.rectangle.fill").font(.system(size:64)).foregroundStyle(.white)
+                Text("This YouTube video opens on the phone.").font(.title3).foregroundStyle(.white.opacity(0.8))
+            }
         case .youtube:
             VStack(spacing:12) {
                 Image(systemName:"play.rectangle.fill").font(.largeTitle)
@@ -332,7 +339,8 @@ struct ProjectorScreen:View {
     @State private var tick=0
     @AppStorage("skime.projectorMode") private var projectorMode=true
     @State private var savedBrightness:CGFloat?
-    @StateObject private var presenter=PresenterState()
+    @ObservedObject private var stage=StageLink.shared
+    @ObservedObject private var presenter=StageLink.shared.presenter
     var tint:Color{scheme == .dark ? glacial:Color(red:0,green:0.39,blue:0.54)}
     private var windowScreen:UIScreen?{UIApplication.shared.connectedScenes.compactMap{$0 as? UIWindowScene}.first?.screen}
     // Projector mode: full brightness and no idle dimming while presenting; restored on exit.
@@ -409,7 +417,7 @@ struct ProjectorScreen:View {
                 QueueList(library:library,onOpen:{withAnimation(reduced ? nil:.easeInOut(duration:0.25)){scroll.scrollTo("preview",anchor:.top)}})
                 // Start projection stays distinct from Play and Present, disabled until a validated optical mechanism exists.
                 Button{}label:{Label("Start projection",systemImage:"dot.radiowaves.left.and.right").font(.headline).frame(maxWidth:.infinity,minHeight:48)}.buttonStyle(.bordered).disabled(true)
-                Label("Projection onto a wall is not available on this device. Preview and full screen present on this phone only.",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).padding(.vertical,8)
+                Label("Projection onto a wall is not available on this device. Full screen presents on this phone or on a connected screen.",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).padding(.vertical,8)
             }.padding(16)
         }
         .onChange(of:library.pendingNext?.id){_,id in if id != nil{withAnimation(reduced ? nil:.easeInOut(duration:0.25)){scroll.scrollTo("preview",anchor:.top)}}}
@@ -440,8 +448,14 @@ struct ProjectorScreen:View {
         }
         .onChange(of:scenePhase){_,phase in if phase != .active{library.endPresentation()}}
         .onChange(of:library.presentationActive){_,active in if !active{presenting=false}}
+        .onChange(of:presenting){_,value in stage.presenting=value}
+        .onAppear{stage.attach(library)}
         .fullScreenCover(isPresented:$presenting,onDismiss:{library.endPresentation()}){
-            if let item=library.selected,let url=library.url(item){
+            if let item=library.selected,stage.connected{
+                // An external screen shows the content; the phone becomes the remote.
+                StageConsole(library:library,presenter:presenter,item:item,done:{library.endPresentation();presenting=false})
+                    .onAppear{presenter.reset()}
+            }else if let item=library.selected,let url=library.url(item){
                 ZStack{
                 VStack(spacing:12){
                     PresenterBar(state:presenter)

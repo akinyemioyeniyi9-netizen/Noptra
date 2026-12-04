@@ -212,7 +212,7 @@ internal sealed interface StudioSnapshot{
             }.background(if(style=="Crossfade"||style=="Dissolve")MaterialTheme.colorScheme.surface else Color.Transparent)){content()}
     }
 }
-@Composable internal fun ImagePresentation(file:File,item:StudioItem,library:StudioLibrary,foreground:Boolean,fullScreen:Boolean,reduced:Boolean){
+@Composable internal fun ImagePresentation(file:File,item:StudioItem,library:StudioLibrary,foreground:Boolean,fullScreen:Boolean,reduced:Boolean,stage:Boolean=false){
     val p=library.preferences(item)
     val fixture=auditFixtureRoute(LocalContext.current)
     val auditTransition=fixture?.startsWith("transition-")==true&&item.name=="audit-image-b.png"
@@ -238,7 +238,7 @@ internal sealed interface StudioSnapshot{
         outgoing=if(auditTransition)library.auditTransitionSource else previous
         library.markPreviewed(item)
     }else library.previewFailed(item)}}
-    Box(Modifier.fillMaxWidth().height(if(fullScreen)440.dp else 252.dp).clip(RoundedCornerShape(SkimeTokens.radiusControl)).background(Color.Black),contentAlignment=Alignment.Center){
+    Box((if(stage)Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(if(fullScreen)440.dp else 252.dp)).clip(RoundedCornerShape(SkimeTokens.radiusControl)).background(Color.Black),contentAlignment=Alignment.Center){
         bitmap?.let{StudioEntrance(p.transition,item.id+"-"+library.restart,reduced,outgoing,auditMidpoint=auditTransition,onAuditFrame={
             if(auditTransition&&library.selected?.id==item.id&&library.auditTransitionSource!=null){
                 library.auditTransitionStyle=p.transition
@@ -246,6 +246,7 @@ internal sealed interface StudioSnapshot{
             }
         }){Image(it.asImageBitmap(),item.name,Modifier.fillMaxSize().graphicsLayer{scaleX=zoom;scaleY=zoom;rotationZ=rotation;translationX=x;translationY=y}.pointerInput(Unit){detectTransformGestures{_,pan,z,_ ->zoom=(zoom*z).coerceIn(1f,4f);if(zoom>1){x+=pan.x;y+=pan.y}}},contentScale=ContentScale.Fit)}} ?: Text("Image loading or unavailable")
     }
+    if(!stage){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(if(p.automatic)"Display: "+p.duration.toInt()+" s" else "Manual playback",Modifier.weight(1f));TextButton(onClick={settings=true}){Text("Preferences")}}
     PlaybackTransport(library,toggle=p.automatic,ready=bitmap!=null)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
@@ -253,12 +254,13 @@ internal sealed interface StudioSnapshot{
         TextButton(onClick={rotation=(rotation+90)%360}){Text("Rotate")}
         TextButton(onClick={zoom=1f;rotation=0f;x=0f;y=0f}){Text("Reset")}
     }
+    }
     if(settings)PlaybackPreferencesSheet(library,item.kind,item){settings=false}
     LaunchedEffect(library.playing,p.automatic,p.duration,foreground,settings){
         if(library.playing&&p.automatic&&foreground&&!settings){delay((PlaybackPolicy.duration(p.duration)*1000).toLong());if(library.selected?.id==item.id)library.advance(1,true)}
     }
 }
-@Composable internal fun NativeMediaPresentation(file:File,item:StudioItem,library:StudioLibrary,foreground:Boolean,fullScreen:Boolean,reduced:Boolean){
+@Composable internal fun NativeMediaPresentation(file:File,item:StudioItem,library:StudioLibrary,foreground:Boolean,fullScreen:Boolean,reduced:Boolean,stage:Boolean=false){
     val audio=item.kind==MediaKind.AUDIO
     val fixture=auditFixtureRoute(LocalContext.current)
     val p=library.preferences(item)
@@ -426,13 +428,13 @@ internal sealed interface StudioSnapshot{
         }
     }
     if(audio){
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.Black)){
+        Column((if(stage)Modifier.fillMaxSize() else Modifier.fillMaxWidth()).clip(RoundedCornerShape(18.dp)).background(Color.Black)){
             // A dedicated bounded viewport avoids mixing native texture alpha with the transport.
-            Box(Modifier.fillMaxWidth().height(if(fullScreen)340.dp else 216.dp)){
+            Box(if(stage)Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(if(fullScreen)340.dp else 216.dp)){
                 AudioVisualCanvas(file,p,position,library.playing&&foreground,reduced,Modifier.fillMaxSize()){if(fixture!=null)library.auditAudioSignal=true}
-                if(!controls&&fullScreen)TextButton(onClick={controls=true},modifier=Modifier.align(Alignment.TopEnd)){Text("Show controls",color=Color.White)}
+                if(!stage&&!controls&&fullScreen)TextButton(onClick={controls=true},modifier=Modifier.align(Alignment.TopEnd)){Text("Show controls",color=Color.White)}
             }
-            if(controls||!fullScreen||!p.autoHide){
+            if(!stage&&(controls||!fullScreen||!p.autoHide)){
                 Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF101924),Color.Black)))){
                     CompositionLocalProvider(LocalContentColor provides Color.White){transport()}
                 }
@@ -446,8 +448,8 @@ internal sealed interface StudioSnapshot{
                 override fun surfaceChanged(holder:android.view.SurfaceHolder,format:Int,width:Int,height:Int){}
                 override fun surfaceDestroyed(holder:android.view.SurfaceHolder){if(videoHolder===holder)videoHolder=null}
             })
-        }},modifier=Modifier.fillMaxWidth().height(if(fullScreen)420.dp else 220.dp))
-        transport()
+        }},modifier=if(stage)Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(if(fullScreen)420.dp else 220.dp))
+        if(!stage)transport()
     }
     if(settings)PlaybackPreferencesSheet(library,item.kind,item,equalizerOnly=equalizerOnly){settings=false}
 }
