@@ -1,0 +1,99 @@
+import SwiftUI
+
+// Applies mirror, flip and keystone to presented content.
+struct ProjectionTransform:ViewModifier {
+    let settings:ProjectionSettings
+    func body(content:Content)->some View {
+        content
+            .scaleEffect(x:settings.scaleX,y:settings.scaleY)
+            .rotation3DEffect(.degrees(Double(settings.keystoneH)),axis:(x:0,y:1,z:0),perspective:0.35)
+            .rotation3DEffect(.degrees(Double(settings.keystoneV)),axis:(x:1,y:0,z:0),perspective:0.35)
+    }
+}
+extension View {
+    func projectionTransform(_ settings:ProjectionSettings)->some View{modifier(ProjectionTransform(settings:settings))}
+}
+
+struct ProjectionCard:View {
+    @ObservedObject var library:StudioLibrary
+    @State private var adjust=false
+    @State private var pattern=false
+    var body:some View {
+        VStack(alignment:.leading,spacing:10){
+            Text("Projection").font(.title3.weight(.semibold))
+            Picker("Projection mode",selection:Binding(get:{library.projection.mode},set:{library.updateProjection(library.projection.withMode($0))})){
+                ForEach(ProjectionMode.allCases,id:\.self){Text($0.label).tag($0)}
+            }.pickerStyle(.segmented).frame(minHeight:44)
+            Text(library.projection.mode.summary).font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing:8){
+                Button("Adjust"){adjust=true}.buttonStyle(.bordered).frame(minHeight:44)
+                Button("Test pattern"){pattern=true}.buttonStyle(.bordered).frame(minHeight:44)
+            }
+            Text("Skime prepares and corrects the image your screen shows. It does not make the phone's torch or camera project.").font(.caption).foregroundStyle(.secondary)
+        }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(.thinMaterial,in:RoundedRectangle(cornerRadius:SkimeTokens.radiusCard))
+        .sheet(isPresented:$adjust){ProjectionAdjustSheet(library:library)}
+        .fullScreenCover(isPresented:$pattern){TestPatternView(settings:library.projection,close:{pattern=false})}
+    }
+}
+struct ProjectionAdjustSheet:View {
+    @ObservedObject var library:StudioLibrary
+    @Environment(\.dismiss) private var dismiss
+    var body:some View {
+        let s=library.projection
+        NavigationStack{
+            Form{
+                Toggle("Mirror horizontally",isOn:Binding(get:{s.mirror},set:{var n=s;n.mirror=$0;library.updateProjection(n)}))
+                Toggle("Flip vertically",isOn:Binding(get:{s.flip},set:{var n=s;n.flip=$0;library.updateProjection(n)}))
+                Section("Horizontal keystone: \(s.keystoneH)"){
+                    Slider(value:Binding(get:{Double(s.keystoneH)},set:{var n=s;n.keystoneH=Int($0);library.updateProjection(n)}),in:-30...30,step:1).accessibilityLabel("Horizontal keystone")
+                }
+                Section("Vertical keystone: \(s.keystoneV)"){
+                    Slider(value:Binding(get:{Double(s.keystoneV)},set:{var n=s;n.keystoneV=Int($0);library.updateProjection(n)}),in:-30...30,step:1).accessibilityLabel("Vertical keystone")
+                }
+                Section("Margin: \(s.margin) pt"){
+                    Slider(value:Binding(get:{Double(s.margin)},set:{var n=s;n.margin=Int($0);library.updateProjection(n)}),in:0...48,step:1).accessibilityLabel("Margin")
+                }
+                Button("Reset to \(s.mode.label) defaults"){library.updateProjection(s.withMode(s.mode))}
+            }.navigationTitle("Adjust projection").navigationBarTitleDisplayMode(.inline)
+            .toolbar{ToolbarItem(placement:.confirmationAction){Button("Done"){dismiss()}}}
+        }.presentationDetents([.medium,.large])
+    }
+}
+// A full-screen alignment pattern: use it to set distance, focus and keystone before presenting.
+struct TestPatternView:View {
+    let settings:ProjectionSettings
+    var close:()->Void
+    var body:some View {
+        ZStack(alignment:.topTrailing){
+            Color.black.ignoresSafeArea()
+            ZStack{
+                Canvas{context,size in
+                    let w=size.width,h=size.height,steps=8
+                    for i in 0...steps{
+                        let x=w*CGFloat(i)/CGFloat(steps),y=h*CGFloat(i)/CGFloat(steps)
+                        let centre=i==steps/2
+                        var v=Path();v.move(to:CGPoint(x:x,y:0));v.addLine(to:CGPoint(x:x,y:h))
+                        var hz=Path();hz.move(to:CGPoint(x:0,y:y));hz.addLine(to:CGPoint(x:w,y:y))
+                        context.stroke(v,with:.color(.white.opacity(centre ? 0.9:0.35)),lineWidth:centre ? 3:1.5)
+                        context.stroke(hz,with:.color(.white.opacity(centre ? 0.9:0.35)),lineWidth:centre ? 3:1.5)
+                    }
+                    context.stroke(Path(CGRect(origin:.zero,size:size)),with:.color(.white),lineWidth:6)
+                    let m:CGFloat=48
+                    let corners:[(CGPoint,Color)]=[(.zero,glacial),(CGPoint(x:w-m,y:0),ember),(CGPoint(x:0,y:h-m),ember),(CGPoint(x:w-m,y:h-m),glacial)]
+                    for (origin,color) in corners{context.fill(Path(CGRect(x:origin.x,y:origin.y,width:m,height:m)),with:.color(color))}
+                    let r=min(w,h)*0.18
+                    context.stroke(Path(ellipseIn:CGRect(x:w/2-r,y:h/2-r,width:2*r,height:2*r)),with:.color(.white),lineWidth:4)
+                    var arrow=Path();arrow.move(to:CGPoint(x:w/2,y:h*0.12));arrow.addLine(to:CGPoint(x:w/2-24,y:h*0.12+44));arrow.addLine(to:CGPoint(x:w/2+24,y:h*0.12+44));arrow.closeSubpath()
+                    context.fill(arrow,with:.color(.white))
+                }
+                VStack(spacing:4){
+                    Text("SKIME TEST PATTERN").font(.headline).foregroundStyle(.white)
+                    Text("Corners sharp and square: aligned").font(.caption).foregroundStyle(.white)
+                }
+            }.padding(CGFloat(settings.margin)).projectionTransform(settings)
+            Button("Done",action:close).foregroundStyle(.white).frame(minWidth:44,minHeight:44).padding()
+        }
+        .statusBarHidden(true).persistentSystemOverlays(.hidden)
+        .onAppear{UIApplication.shared.isIdleTimerDisabled=true}.onDisappear{UIApplication.shared.isIdleTimerDisabled=false}
+    }
+}

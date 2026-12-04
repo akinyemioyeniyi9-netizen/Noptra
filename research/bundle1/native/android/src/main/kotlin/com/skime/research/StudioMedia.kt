@@ -76,6 +76,8 @@ internal class StudioLibrary(context:Context) {
     private val shuffleVisited=mutableSetOf<String>()
     // Projector mode: full brightness, screen kept awake and system bars hidden while presenting full screen.
     var projectorMode by mutableStateOf(prefs.getBoolean("projector_mode",true));private set
+    var projection by mutableStateOf(ProjectionSettings.decode(prefs.getString("projection",null)));private set
+    fun updateProjection(next:ProjectionSettings){projection=next.normalized();prefs.edit().putString("projection",projection.encode()).apply()}
     fun updateProjectorMode(enabled:Boolean){projectorMode=enabled;prefs.edit().putBoolean("projector_mode",enabled).apply()}
     var sleepDeadline by mutableLongStateOf(0L);private set
     var sleepMinutes by mutableIntStateOf(0);private set
@@ -355,6 +357,7 @@ internal class StudioLibrary(context:Context) {
         if(library.sleepDeadline>0){kotlinx.coroutines.delay((library.sleepDeadline-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0));library.expireSleepTimer()}
     }
     LaunchedEffect(library.automaticPreparing,library.restart){if(library.automaticPreparing){kotlinx.coroutines.delay(30000);if(library.automaticPreparing)library.selected?.let{library.previewFailed(it)}}}
+    ProjectionCard(library)
     val selected=library.selected
     if(selected!=null){
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -437,19 +440,21 @@ internal class StudioLibrary(context:Context) {
     }
     if(presenting&&selected!=null){
         Dialog(onDismissRequest={presenting=false;library.endPresentation()},properties=DialogProperties(usePlatformDefaultWidth=false)){
-            ProjectorModeEffect(library.projectorMode)
-            Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+            ProjectorModeEffect(library.projectorMode||library.projection.dark)
+            val projection=library.projection
+            val density=androidx.compose.ui.platform.LocalDensity.current.density
+            Surface(Modifier.fillMaxSize(),color=if(projection.dark)Color.Black else MaterialTheme.colorScheme.background,contentColor=if(projection.dark)Color.White else MaterialTheme.colorScheme.onBackground){
                 Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){if(selected.kind!=MediaKind.AUDIO)Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)else Spacer(Modifier.weight(1f));TextButton(onClick={presenting=false;library.endPresentation()},modifier=Modifier.heightIn(min=48.dp)){Text("Done")}}
                     if(library.automaticPreparing){CircularProgressIndicator();Text("Preparing next preview…")}
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){SelectedPreview(selected,library,foreground,true,reduced)}
+                    Column(Modifier.weight(1f).fillMaxWidth().padding(projection.margin.dp).projectionTransform(projection,density).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){SelectedPreview(selected,library,foreground,true,reduced)}
                 }
             }
         }
     }
 }
 // Applies projector-grade window settings to the full-screen presentation dialog and restores them on exit.
-@Composable private fun ProjectorModeEffect(enabled:Boolean){
+@Composable internal fun ProjectorModeEffect(enabled:Boolean){
     val view=androidx.compose.ui.platform.LocalView.current
     val window=(view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
     DisposableEffect(window,enabled){

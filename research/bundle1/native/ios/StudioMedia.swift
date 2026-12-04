@@ -76,6 +76,8 @@ struct StudioImport: Transferable {
     var auditAudioSignal=false
     #endif
     @Published var playing=false
+    @Published private(set) var projection=ProjectionSettings.decode(UserDefaults.standard.string(forKey:"skime.projection"))
+    func updateProjection(_ next:ProjectionSettings){projection=next.normalized();UserDefaults.standard.set(projection.encoded(),forKey:"skime.projection")}
     @Published var restart=0
     @Published private(set) var defaults:[String:PlaybackPreferences]=[:]
     @Published private(set) var overrides:[String:PlaybackPreferences]=[:]
@@ -334,7 +336,7 @@ struct ProjectorScreen:View {
     private var windowScreen:UIScreen?{UIApplication.shared.connectedScenes.compactMap{$0 as? UIWindowScene}.first?.screen}
     // Projector mode: full brightness and no idle dimming while presenting; restored on exit.
     private func beginProjectorMode(){
-        guard projectorMode else{return}
+        guard projectorMode || library.projection.dark else{return}
         UIApplication.shared.isIdleTimerDisabled=true
         if savedBrightness==nil,let screen=windowScreen{savedBrightness=screen.brightness;screen.brightness=1}
     }
@@ -386,6 +388,7 @@ struct ProjectorScreen:View {
         ScrollViewReader{scroll in
         ScrollView {
             VStack(alignment:.leading,spacing:16) {
+                ProjectionCard(library:library)
                 workspacePreview
                 Button {types=[.item];filePicker=true;tick+=1} label:{
                     Label("Import content",systemImage:"plus").font(.headline).frame(maxWidth:.infinity,minHeight:48)
@@ -441,15 +444,18 @@ struct ProjectorScreen:View {
                 VStack(spacing:12){
                     HStack{if item.kind != .audio{Text(item.name).font(.headline).lineLimit(2)};Spacer();Button("Done"){library.endPresentation();presenting=false}.frame(minWidth:44,minHeight:44)}.padding(.horizontal)
                     if library.automaticPreparing{ProgressView("Preparing next preview…").padding(8)}
-                    if item.kind == .video{
-                        StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity,maxHeight:.infinity)
-                    }else{
-                        ScrollView{
-                            StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity)
+                    Group{
+                        if item.kind == .video{
+                            StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity,maxHeight:.infinity)
+                        }else{
+                            ScrollView{
+                                StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity)
+                            }
                         }
-                    }
-                }.padding(.vertical).background(scheme == .dark ? midnight:Color.white).tint(tint)
-                .statusBarHidden(projectorMode).persistentSystemOverlays(projectorMode ? .hidden:.automatic)
+                    }.padding(CGFloat(library.projection.margin)).projectionTransform(library.projection)
+                }.padding(.vertical).background(library.projection.dark ? Color.black:(scheme == .dark ? midnight:Color.white)).tint(tint)
+                .environment(\.colorScheme,library.projection.dark ? .dark:scheme)
+                .statusBarHidden(projectorMode || library.projection.dark).persistentSystemOverlays(projectorMode ? .hidden:.automatic)
                 .onAppear{beginProjectorMode()}.onDisappear{endProjectorMode()}
             }
         }
