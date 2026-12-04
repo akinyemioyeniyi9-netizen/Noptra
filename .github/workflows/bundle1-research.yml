@@ -25,12 +25,19 @@ jobs:
       - run: python -m pytest -q research/bundle1
       - run: python research/bundle1/optics.py synthetic
   ios-probe:
-    runs-on: macos-15
+    # Proven MicroAstra Intel runner pool; avoid queued arm64 macOS allocation.
+    runs-on: macos-26-intel
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Record Apple toolchain
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+          swift --version
       - name: Compile and package unsigned iPhone research probe
         shell: bash
         run: |
