@@ -25,7 +25,7 @@ def test_ambient_subtraction():
     x = np.repeat(np.array([[.6,.1],[.1,.6]])[:,None,:],3,axis=1)
     r = analyze_states(b,x,[[.6,.1]])
     assert r["apparent_span_rank"] == 2
-    assert r["target_rmse"] == [0.]
+    assert r["target_rmse"] == pytest.approx([0.], abs=1e-12)
 
 def test_noise_floor():
     b = np.zeros((2,2))
@@ -55,3 +55,18 @@ def test_reject_claimed_verified(tmp_path):
     p.write_text(json.dumps(dict(schema_version=1,evidence_kind="VERIFIED_PHYSICAL")))
     with pytest.raises(ValueError):
         measurement(p)
+
+@pytest.mark.parametrize("bad", [True, "no", -1, float("inf")])
+def test_invalid_noise_floor(bad):
+    with pytest.raises(ValueError):
+        analyze_states([[0,0],[0,0]], [[[1,0],[1,0]],[[0,1],[0,1]]], [[1,0]], noise_floor=bad)
+
+def test_reject_extreme_values():
+    with pytest.raises(ValueError):
+        bounded_model([[1e100]], [0], [1], [1])
+
+def test_comparison_budget(monkeypatch):
+    import optics
+    monkeypatch.setattr(optics, "MAX_COMPARISON_WORK", 3)
+    with pytest.raises(ValueError, match="work limit"):
+        analyze_states([[0,0],[0,0]], [[[1,0],[1,0]],[[0,1],[0,1]]], [[1,0]])

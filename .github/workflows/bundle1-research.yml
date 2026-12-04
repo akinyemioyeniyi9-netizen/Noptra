@@ -1,10 +1,5 @@
 name: Bundle 1 research verification
 on:
-  push:
-    branches: ['engineering/bundle-1-feasibility']
-    paths:
-      - 'research/bundle1/**'
-      - '.github/workflows/bundle1-research.yml'
   pull_request:
     branches: [main]
     paths:

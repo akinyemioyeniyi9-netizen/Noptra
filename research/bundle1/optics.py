@@ -6,10 +6,12 @@ import numpy as np
 from scipy.optimize import lsq_linear
 
 MAX_ELEMENTS = 2_000_000
+MAX_COMPARISON_WORK = 20_000_000
+MAX_INTENSITY = 1e12
 
 def array(value, ndim, name):
     a = np.asarray(value, dtype=np.float64)
-    if a.ndim != ndim or not a.size or a.size > MAX_ELEMENTS or not np.isfinite(a).all():
+    if a.ndim != ndim or not a.size or a.size > MAX_ELEMENTS or not np.isfinite(a).all() or np.max(np.abs(a)) > MAX_INTENSITY:
         raise ValueError(f"Invalid {name}: expected finite nonempty {ndim}D data")
     return a
 
@@ -22,7 +24,7 @@ def analyze_states(ambient, captures, targets, noise_floor=0.0):
         raise ValueError("Need >=2 states and >=2 repeats per state and ambient")
     if b.shape[1] != x.shape[2] or t.shape[1] != x.shape[2]:
         raise ValueError("Pixel grids must match")
-    if not np.isfinite(noise_floor) or noise_floor < 0:
+    if isinstance(noise_floor, bool) or not isinstance(noise_floor, (int,float)) or not np.isfinite(noise_floor) or noise_floor < 0:
         raise ValueError("Noise floor must be finite and nonnegative")
     mean = x.mean(axis=1)
     h = (mean - b.mean(axis=0)).T
@@ -33,16 +35,23 @@ def analyze_states(ambient, captures, targets, noise_floor=0.0):
     s = np.linalg.svd(h, compute_uv=False)
     numerical = np.finfo(float).eps * max(h.shape) * s[0]
     threshold = max(threshold, float(numerical))
-    errors = np.linalg.norm(mean[:, None, :] - t[None, :, :], axis=2)
-    nearest = errors.argmin(axis=0)
+    if mean.shape[0] * t.shape[0] * t.shape[1] > MAX_COMPARISON_WORK:
+        raise ValueError('Comparison exceeds analysis work limit; reduce grid or targets')
+    # Avoid allocating state x target x pixel tensor.
+    nearest, rmses = [], []
+    for target in t:
+        distances = np.linalg.norm(mean-target, axis=1)
+        index = int(np.argmin(distances))
+        nearest.append(index)
+        rmses.append(float(distances[index] / np.sqrt(t.shape[1])))
     return {
         "state_count": int(x.shape[0]),
         "pixel_count": int(x.shape[2]),
         "singular_values": s.tolist(),
         "empirical_noise_threshold": threshold,
         "apparent_span_rank": int(np.count_nonzero(s > threshold)),
-        "nearest_measured_state": nearest.tolist(),
-        "target_rmse": (errors[nearest, np.arange(t.shape[0])] / np.sqrt(t.shape[1])).tolist(),
+        "nearest_measured_state": nearest,
+        "target_rmse": rmses,
         "interpretation": "Measured-state span is not independent actuator count. Nearest state uses no mixing. Noise threshold is heuristic, not a confidence bound.",
     }
 
