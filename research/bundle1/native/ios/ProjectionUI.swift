@@ -119,7 +119,6 @@ struct TestPatternView:View {
             tokens.append(center.addObserver(forName:name,object:nil,queue:.main){[weak self] _ in Task{@MainActor in self?.refresh()}})
         }
     }
-    deinit{for token in tokens{NotificationCenter.default.removeObserver(token)}}
     private func refresh(){connected=UIScreen.screens.count>1}
 }
 // System AirPlay route picker.
