@@ -3,3 +3,12 @@ __pycache__/
 .pytest_cache/
 *.pyc
 research/bundle1/local-data/
+
+.gradle/
+.kotlin/
+**/build/
+local.properties
+Payload/
+*.ipa
+*.apk
+artifacts/

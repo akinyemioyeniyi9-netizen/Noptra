@@ -25,7 +25,7 @@ Use the approved physical protocol. Do not buy equipment or alter hardware. Keep
 
 ## Native probes
 
-Read-only source samples in native/ report documented flash/torch capabilities; no emission or camera permission request. They are source components for native apps, not installable builds or verified device results. Public camera IDs or multiple cameras do not imply independent LED control. Native compilation and physical testing remain outstanding until demonstrated.
+Read-only native probe apps in native/ report documented flash/torch capabilities; no emission or camera permission request. CI builds an unsigned iPhone IPA and Android debug APK; see native/README.md. Build artifacts and installation must be verified separately. Public camera IDs or multiple cameras do not imply independent LED control. Physical testing remains outstanding until demonstrated.
 
 ## Scope
 

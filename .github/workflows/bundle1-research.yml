@@ -24,3 +24,58 @@ jobs:
       - run: python -m pip install -r research/bundle1/requirements.txt
       - run: python -m pytest -q research/bundle1
       - run: python research/bundle1/optics.py synthetic
+  ios-probe:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile and package unsigned iPhone research probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=research/bundle1/native/ios
+          mkdir -p Payload/OptovoxProbe.app
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk "$sdk" -parse-as-library "$src/TorchCapability.swift" "$src/ProbeApp.swift" -o Payload/OptovoxProbe.app/OptovoxProbe
+          cp "$src/Info.plist" Payload/OptovoxProbe.app/Info.plist
+          plutil -lint Payload/OptovoxProbe.app/Info.plist
+          lipo -verify_arch arm64 Payload/OptovoxProbe.app/OptovoxProbe
+          zip -q -r OptovoxProbe-unsigned.ipa Payload
+          unzip -t OptovoxProbe-unsigned.ipa
+          shasum -a 256 OptovoxProbe-unsigned.ipa > OptovoxProbe-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: optovox-ios-probe-unsigned
+          path: |
+            OptovoxProbe-unsigned.ipa
+            OptovoxProbe-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 7
+  android-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build native Android debug probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          curl --fail --location --silent --show-error https://services.gradle.org/distributions/gradle-8.13-bin.zip -o /tmp/gradle.zip
+          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  /tmp/gradle.zip" | sha256sum --check
+          unzip -q /tmp/gradle.zip -d /tmp/optovox-gradle
+          /tmp/optovox-gradle/gradle-8.13/bin/gradle -p research/bundle1/native/android --no-daemon assembleDebug
+          mkdir -p artifacts
+          cp research/bundle1/native/android/build/outputs/apk/debug/android-debug.apk artifacts/OptovoxProbe-debug.apk
+          (cd artifacts && sha256sum OptovoxProbe-debug.apk > OptovoxProbe-debug.apk.sha256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: optovox-android-probe-debug
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 7
