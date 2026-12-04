@@ -48,7 +48,7 @@ jobs:
           xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk "$sdk" -parse-as-library "$src/TorchCapability.swift" "$src/ProbeApp.swift" -o Payload/OptovoxProbe.app/OptovoxProbe
           cp "$src/Info.plist" Payload/OptovoxProbe.app/Info.plist
           plutil -lint Payload/OptovoxProbe.app/Info.plist
-          lipo -verify_arch arm64 Payload/OptovoxProbe.app/OptovoxProbe
+          lipo Payload/OptovoxProbe.app/OptovoxProbe -verify_arch arm64
           zip -q -r OptovoxProbe-unsigned.ipa Payload
           unzip -t OptovoxProbe-unsigned.ipa
           shasum -a 256 OptovoxProbe-unsigned.ipa > OptovoxProbe-unsigned.ipa.sha256
