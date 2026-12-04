@@ -30,8 +30,8 @@ jobs:
       - run: python design/test_prism_glb.py
   ios-probe:
     # Proven MicroAstra Intel runner pool; avoid queued arm64 macOS allocation.
-    runs-on: macos-15-intel
-    timeout-minutes: 35
+    runs-on: macos-26-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -42,6 +42,27 @@ jobs:
           uname -m
           xcodebuild -version
           swift --version
+      - name: Start iPhone simulator before native compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ios-screens"; mkdir -p "$out"
+          xcrun simctl list devices available -j > "$out/simulator-devices.json"
+          udid="$(python3 - "$out/simulator-devices.json" <<'PY'
+          import json,sys
+          devices=json.load(open(sys.argv[1]))["devices"]
+          phones=[x for k,v in devices.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]
+          if not phones: raise SystemExit("No available iPhone simulator")
+          selected=next((x for x in phones if x["state"]=="Booted"),None)
+          if selected is None:
+              preferred=[x for x in phones if "Pro" in x["name"] and "Max" not in x["name"]]
+              selected=(preferred or phones)[-1]
+          print(selected["udid"])
+          PY
+          )"
+          echo "SKIME_SIM_UDID=$udid" >> "$GITHUB_ENV"
+          echo "Selected simulator $udid"
+          nohup xcrun simctl boot "$udid" > "$out/boot-start.log" 2>&1 < /dev/null &
       - name: Compile and package unsigned iPhone research probe
         shell: bash
         run: |
@@ -89,12 +110,16 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/ios-screens"; mkdir -p "$out"
-          udid="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; a=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; print(a[-1]["udid"])')"
-          xcrun simctl boot "$udid" || true
-          # Bound boot and every simulator command: a stalled CoreSimulator must fail
-          # diagnostically rather than occupy the entire runner indefinitely.
+          udid="${SKIME_SIM_UDID:?Simulator selection missing}"
+          # First boot can spend several minutes migrating system data.
+          # The boot has already been started before compilation; allow 15 minutes
+          # for readiness, capture migration diagnostics, and never bypass bootstatus.
           simctl() { python3 -c 'import subprocess,sys; sys.exit(subprocess.call(["xcrun","simctl",*sys.argv[1:]],timeout=120))' "$@"; }
-          python3 -c 'import subprocess,sys; sys.exit(subprocess.call(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],timeout=300))' "$udid"
+          if ! python3 -c 'import subprocess,sys; sys.exit(subprocess.call(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],timeout=900))' "$udid" 2>&1 | tee "$out/bootstatus.log"; then
+            xcrun simctl list devices > "$out/boot-failure-devices.log" 2>&1 || true
+            tail -60 "$out/boot-start.log" || true
+            exit 1
+          fi
           simctl install "$udid" "$RUNNER_TEMP/SkimeProbe.app"
           id=com.optovox.research.probe
           simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 || true
@@ -125,6 +150,10 @@ jobs:
                 if [ "$ready" = 1 ] && [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
                   sleep 8
                   if kill -0 "$pid" 2>/dev/null && simctl io "$udid" screenshot "$out/$name.png" && test -s "$out/$name.png"; then
+                    sips -Z 800 -s format jpeg -s formatOptions 70 "$out/$name.png" --out "$out/$name.jpg" > /dev/null
+                    echo "=====BEGIN $name.jpg====="
+                    base64 -i "$out/$name.jpg" | fold -w 3000
+                    echo "=====END $name.jpg====="
                     simctl terminate "$udid" "$id" || true
                     return 0
                   fi
@@ -157,12 +186,6 @@ jobs:
               if h in hashes: raise SystemExit(f"Duplicate screenshot: {name} and {hashes[h]}")
               hashes[h]=name
           PY
-          for f in "$out"/*.png; do
-            sips -Z 800 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null
-            echo "=====BEGIN $(basename "${f%.png}.jpg")====="
-            base64 -i "${f%.png}.jpg" | fold -w 3000
-            echo "=====END $(basename "${f%.png}.jpg")====="
-          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}
         with:
