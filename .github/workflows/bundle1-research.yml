@@ -271,39 +271,96 @@ jobs:
           echo no | "$(dirname "$manager")/avdmanager" create avd -n skime -k "system-images;android-35;default;x86_64" -d pixel_7 -p "$ANDROID_AVD_HOME/skime.avd" --force
           "$sdk/emulator/emulator" -list-avds | grep -Fx skime
           out="$RUNNER_TEMP/android-screens";mkdir -p "$out"
-          adb="$sdk/platform-tools/adb"
-          "$adb" start-server
+          adb_bin="$sdk/platform-tools/adb"
+          export ANDROID_SERIAL=emulator-5554
+          # All ADB operations, including diagnostics, have a hard deadline.
+          adb_call() {
+            local limit=20
+            case "$1" in install) limit=90;; get-state|devices|start-server|kill-server) limit=5;; exec-out) limit=30;; esac
+            timeout --kill-after=3s "${limit}s" "$adb_bin" "$@"
+          }
+          adb_call start-server
           "$sdk/emulator/emulator" -version
           "$sdk/emulator/emulator" -accel-check
-          export ANDROID_SERIAL=emulator-5554
-          nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader_indirect -memory 3072 > "$out/emulator.log" 2>&1 &
-          emulator_pid=$!
-          cleanup() {
-            rc=$?
-            if [ "$rc" != 0 ]; then
-              "$adb" logcat -d -t 1000 > "$out/adb.log" 2>&1 || true
-              "$adb" shell dumpsys activity activities > "$out/activity.log" 2>&1 || true
-              tail -100 "$out/adb.log" || true
+          emulator_pid=""
+          stop_emulator() {
+            if [[ -n "$emulator_pid" ]]; then
+              kill "$emulator_pid" 2>/dev/null || true
+              for n in $(seq 1 10); do
+                kill -0 "$emulator_pid" 2>/dev/null || break
+                sleep 1
+              done
+              kill -KILL "$emulator_pid" 2>/dev/null || true
+              wait "$emulator_pid" 2>/dev/null || true
+              emulator_pid=""
             fi
-            kill "$emulator_pid" 2>/dev/null || true
+          }
+          device_connected() {
+            [[ -n "$emulator_pid" ]] && kill -0 "$emulator_pid" 2>/dev/null &&
+              [[ "$(adb_call get-state 2>/dev/null | tr -d '\r' || true)" == device ]]
+          }
+          diagnostics() {
+            adb_call devices -l > "$out/adb-devices.log" 2>&1 || true
+            adb_call logcat -d -t 1000 > "$out/adb.log" 2>&1 || true
+            adb_call shell dumpsys activity activities > "$out/activity.log" 2>&1 || true
+            { free -m; df -h; ps -eo pid,ppid,stat,rss,comm --sort=-rss | head -25; } > "$out/host-resources.log" 2>&1 || true
+            timeout --kill-after=2s 8s sudo -n dmesg -T > "$out/kernel.log" 2>&1 || true
+            tail -80 "$out/emulator.log" || true
+            tail -80 "$out/adb.log" || true
+          }
+          cleanup() {
+            local rc=$?
+            if [[ "$rc" != 0 ]]; then diagnostics; fi
+            stop_emulator
           }
           trap cleanup EXIT
-          ready=0
-          for i in $(seq 1 120); do
-            if ! kill -0 "$emulator_pid" 2>/dev/null; then tail -100 "$out/emulator.log"; exit 1; fi
-            if [ "$(timeout 5 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ] && timeout 15 "$adb" shell pm path android 2>/dev/null | grep -q "^package:"; then ready=1;break;fi
-            if (( i % 15 == 0 )); then "$adb" devices -l; tail -10 "$out/emulator.log"; fi
-            sleep 4
-          done
-          [ "$ready" = 1 ] || { "$adb" devices -l; tail -100 "$out/emulator.log"; exit 1; }
-          retry_adb() {
-            for attempt in $(seq 1 6); do
-              if timeout 90 "$adb" "$@"; then return 0; fi
-              "$adb" devices -l
-              sleep 5
+          require_device() {
+            if ! device_connected; then
+              echo "::error::Android emulator process or ADB transport lost; validation cannot pass."
+              return 1
+            fi
+          }
+          # Retry only emulator startup, before any app assertions or captures.
+          boot_emulator() {
+            local attempt="$1" deadline
+            local -a reset=()
+            if [[ "$attempt" == 2 ]]; then reset=(-wipe-data); fi
+            nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader_indirect -memory 3072 "${reset[@]}" > "$out/emulator.log" 2>&1 </dev/null &
+            emulator_pid=$!
+            deadline=$((SECONDS+240))
+            while (( SECONDS < deadline )); do
+              if ! kill -0 "$emulator_pid" 2>/dev/null; then return 1; fi
+              if device_connected &&
+                 [[ "$(adb_call shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
+                 adb_call shell pm path android 2>/dev/null | grep '^package:' >/dev/null; then
+                return 0
+              fi
+              sleep 3
             done
-            "$adb" logcat -d -t 500 > "$out/adb.log" 2>&1 || true
-            tail -80 "$out/emulator.log" || true
+            return 1
+          }
+          ready=0
+          for boot_attempt in 1 2; do
+            echo "Starting emulator (attempt $boot_attempt)"
+            if boot_emulator "$boot_attempt"; then ready=1; break; fi
+            echo "::warning::Emulator startup failed on attempt $boot_attempt"
+            cp "$out/emulator.log" "$out/emulator-startup-$boot_attempt.log" || true
+            diagnostics
+            stop_emulator
+            if [[ "$boot_attempt" == 1 ]]; then
+              adb_call kill-server || true
+              adb_call start-server
+            fi
+          done
+          [[ "$ready" == 1 ]] || { echo "::error::Emulator startup failed twice"; exit 1; }
+          retry_adb() {
+            local attempt
+            for attempt in 1 2 3; do
+              require_device || return 1
+              if adb_call "$@"; then return 0; fi
+              require_device || return 1
+              sleep 3
+            done
             return 1
           }
           retry_adb shell input keyevent 82
@@ -312,29 +369,29 @@ jobs:
           act="$id/com.skime.research.MainActivity"
           # Inject media only into the isolated debug emulator sandbox.
           python3 design/generate_audit_fixtures.py "$RUNNER_TEMP/audit-fixtures"
-          "$adb" shell run-as "$id" mkdir -p files/skime_media/audit-fixtures
+          adb_call shell run-as "$id" mkdir -p files/skime_media/audit-fixtures
           for f in "$RUNNER_TEMP/audit-fixtures/"*; do
             name="$(basename "$f")"
-            "$adb" shell -T "run-as $id sh -c 'cat > files/skime_media/audit-fixtures/$name'" < "$f"
-            "$adb" shell run-as "$id" test -s "files/skime_media/audit-fixtures/$name"
+            adb_call shell -T "run-as $id sh -c 'cat > files/skime_media/audit-fixtures/$name'" < "$f"
+            adb_call shell run-as "$id" test -s "files/skime_media/audit-fixtures/$name"
           done
           # Recover only an explicitly identified emulator home-process ANR.
           # Do not ignore, close, or suppress a Skime ANR or crash.
           recover_home_anr() {
             local focus home coords
-            focus="$("$adb" shell dumpsys window | grep 'mCurrentFocus=' || true)"
+            focus="$(adb_call shell dumpsys window | grep 'mCurrentFocus=' || true)"
             case "$focus" in
               *"Application Not Responding: com.android.launcher3"*) home=com.android.launcher3 ;;
               *"Application Not Responding: com.google.android.apps.nexuslauncher"*) home=com.google.android.apps.nexuslauncher ;;
               *) return 0 ;;
             esac
             echo "::warning::Recovering unrelated emulator launcher ANR: $home"
-            "$adb" shell am force-stop "$home" || true
+            adb_call shell am force-stop "$home" || true
             sleep 3
-            focus="$("$adb" shell dumpsys window | grep 'mCurrentFocus=' || true)"
+            focus="$(adb_call shell dumpsys window | grep 'mCurrentFocus=' || true)"
             if [[ "$focus" == *"Application Not Responding: $home"* ]]; then
-              if timeout 20 "$adb" shell uiautomator dump /sdcard/skime-dialog.xml >/dev/null; then
-                "$adb" exec-out cat /sdcard/skime-dialog.xml > "$out/launcher-dialog.xml"
+              if adb_call shell uiautomator dump /sdcard/skime-dialog.xml >/dev/null; then
+                adb_call exec-out cat /sdcard/skime-dialog.xml > "$out/launcher-dialog.xml"
                 coords="$(python3 - "$out/launcher-dialog.xml" <<'PY'
           import re,sys,xml.etree.ElementTree as ET
           root=ET.parse(sys.argv[1]).getroot()
@@ -348,7 +405,7 @@ jobs:
                 )"
                 if [[ "$coords" =~ ^[0-9]+\ [0-9]+$ ]]; then
                   read -r x y <<< "$coords"
-                  "$adb" shell input tap "$x" "$y"
+                  adb_call shell input tap "$x" "$y"
                   sleep 3
                 fi
               fi
@@ -358,39 +415,45 @@ jobs:
           sleep 20
           retry_adb shell am start -W -n "$act" --ei skimeTab 0
           sleep 8
-          "$adb" shell am force-stop "$id"
+          adb_call shell am force-stop "$id"
           cap() {
             local name="$1";shift
             for attempt in 1 2 3; do
               echo "Capturing portable preview: $name (attempt $attempt)"
-              retry_adb shell am start -S -W -n "$act" "$@" || continue
+              require_device || return 1
+              retry_adb shell am start -S -W -n "$act" "$@" || return 1
               sleep 5
               case "$name" in fixture-*)
                 route="${name#fixture-}"
                 ready=0
-                for check in $(seq 1 45); do
-                  pid="$("$adb" shell pidof "$id" | tr -d '\r' | awk '{print $1}' || true)"
-                  if [[ "$pid" =~ ^[0-9]+$ ]] && "$adb" logcat -d --pid="$pid" -s SkimeAudit:I | grep -F "SKIME_FIXTURE_READY $route" | grep -E " $route$" >/dev/null; then ready=1; break;fi
+                local fixture_deadline=$((SECONDS+60))
+                while (( SECONDS < fixture_deadline )); do
+                  require_device || return 1
+                  pid="$(adb_call shell pidof "$id" | tr -d '\r' | awk '{print $1}' || true)"
+                  if [[ "$pid" =~ ^[0-9]+$ ]] && adb_call logcat -d --pid="$pid" -s SkimeAudit:I | grep -F "SKIME_FIXTURE_READY $route" | grep -E " $route$" >/dev/null; then ready=1; break;fi
                   sleep 1
                 done
                 if [ "$ready" != 1 ]; then
-                  "$adb" logcat -d -s SkimeAudit:V > "$out/$name-fixture.log" || true
-                  echo "::warning::Fixture readiness not verified for $route"
-                  continue
+                  adb_call logcat -d -s SkimeAudit:V > "$out/$name-fixture.log" || true
+                  echo "::error::Fixture readiness not verified for $route"
+                  tail -80 "$out/$name-fixture.log" || true
+                  return 1
                 fi
                 sleep 2;; esac
+              require_device || return 1
               recover_home_anr
-              "$adb" shell dumpsys window > "$out/$name-window.log"
+              require_device || return 1
+              adb_call shell dumpsys window > "$out/$name-window.log"
               grep -E "mCurrentFocus|mFocusedApp" "$out/$name-window.log" || true
-              if "$adb" shell pidof "$id" >/dev/null &&
-                 "$adb" shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -F "$id" >/dev/null &&
+              if adb_call shell pidof "$id" >/dev/null &&
+                 adb_call shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -F "$id" >/dev/null &&
                  grep -E "mCurrentFocus=" "$out/$name-window.log" | grep -F "$id/" >/dev/null &&
                  ! grep -E "mCurrentFocus=.*(Application Not Responding|Application Error|ANR|ErrorDialog)" "$out/$name-window.log"; then
-                "$adb" exec-out screencap -p > "$out/$name.png"
+                adb_call exec-out screencap -p > "$out/$name.png" || return 1
                 if [[ "$name" == fixture-audio-[0-9]* ]]; then
                   scene="${name##*-}"
-                  pid="$("$adb" shell pidof "$id" | tr -d '\r' | awk '{print $1}')"
-                  if "$adb" logcat -d --pid="$pid" -s SkimeAudit:I | grep -E "SKIME_GPU_FRAME scene=$scene$" >/dev/null; then
+                  pid="$(adb_call shell pidof "$id" | tr -d '\r' | awk '{print $1}')"
+                  if adb_call logcat -d --pid="$pid" -s SkimeAudit:I | grep -E "SKIME_GPU_FRAME scene=$scene$" >/dev/null; then
                     echo "$name GPU first frame verified" | tee -a "$out/gpu-evidence.txt"
                   else
                     echo "$name GPU first frame not observed; fallback evidence only" | tee -a "$out/gpu-evidence.txt"
@@ -398,25 +461,29 @@ jobs:
                 fi
                 test -s "$out/$name.png" && return 0
               fi
+              require_device || return 1
+              if grep -E "mCurrentFocus=.*(Application Not Responding|Application Error|ANR|ErrorDialog)" "$out/$name-window.log" | grep -F "$id" >/dev/null; then
+                echo "::error::Skime crash or ANR detected during $name"; return 1
+              fi
               echo "::warning::Focus not verified for $name on attempt $attempt"
               sleep 5
             done
             return 1
           }
-          "$adb" shell settings put global animator_duration_scale 1
-          "$adb" shell cmd uimode night yes
+          adb_call shell settings put global animator_duration_scale 1
+          adb_call shell cmd uimode night yes
           for ms in 600 1300 2300; do cap "launch-${ms}ms" --ei skimeFrame "$ms";done
           for appearance in yes no; do
-            "$adb" shell cmd uimode night "$appearance"
+            adb_call shell cmd uimode night "$appearance"
             for tab in 0 1 2; do cap "$appearance-tab-$tab" --ei skimeTab "$tab";done
           done
-          "$adb" shell settings put global animator_duration_scale 0
+          adb_call shell settings put global animator_duration_scale 0
           cap reduced-motion
-          "$adb" shell settings put system font_scale 2.0
+          adb_call shell settings put system font_scale 2.0
           cap large-text-laboratory --ei skimeTab 0
-          "$adb" shell settings put system font_scale 1.0
-          "$adb" shell settings put global animator_duration_scale 1
-          "$adb" shell cmd uimode night yes
+          adb_call shell settings put system font_scale 1.0
+          adb_call shell settings put global animator_duration_scale 1
+          adb_call shell cmd uimode night yes
           cap fixture-library --ei skimeTab 1 --es skimeFixture library
           for route in image pdf video audio-eq transition-crossfade transition-dissolve transition-slide transition-zoom transition-3d; do
             cap "fixture-$route" --ei skimeTab 0 --es skimeFixture "$route"
