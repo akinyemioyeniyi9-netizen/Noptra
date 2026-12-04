@@ -48,24 +48,24 @@ jobs:
           src=research/bundle1/native/ios
           swiftc "$src/LabPolicy.swift" "$src/BrandMotion.swift" "$src/tests/PolicyTest.swift" -o "$RUNNER_TEMP/lab-policy-test"
           "$RUNNER_TEMP/lab-policy-test"
-          mkdir -p Payload/OptovoxProbe.app
-          bash "$src/build_native.sh" iphoneos arm64 Payload/OptovoxProbe.app
-          cp "$src/Info.plist" Payload/OptovoxProbe.app/Info.plist
+          mkdir -p Payload/LumitProbe.app
+          bash "$src/build_native.sh" iphoneos arm64 Payload/LumitProbe.app
+          cp "$src/Info.plist" Payload/LumitProbe.app/Info.plist
           python3 design/generate_assets.py "$RUNNER_TEMP/Assets.xcassets"
-          xcrun actool "$RUNNER_TEMP/Assets.xcassets" --compile Payload/OptovoxProbe.app --platform iphoneos --minimum-deployment-target 17.0 --target-device iphone --app-icon AppIcon --output-partial-info-plist "$RUNNER_TEMP/assets.plist" --output-format human-readable-text
-          /usr/libexec/PlistBuddy -c "Merge $RUNNER_TEMP/assets.plist" Payload/OptovoxProbe.app/Info.plist
-          test -f Payload/OptovoxProbe.app/Assets.car
-          plutil -lint Payload/OptovoxProbe.app/Info.plist
-          lipo Payload/OptovoxProbe.app/OptovoxProbe -verify_arch arm64
-          zip -q -r OptovoxProbe-unsigned.ipa Payload
-          unzip -t OptovoxProbe-unsigned.ipa
-          shasum -a 256 OptovoxProbe-unsigned.ipa > OptovoxProbe-unsigned.ipa.sha256
+          xcrun actool "$RUNNER_TEMP/Assets.xcassets" --compile Payload/LumitProbe.app --platform iphoneos --minimum-deployment-target 17.0 --target-device iphone --app-icon AppIcon --output-partial-info-plist "$RUNNER_TEMP/assets.plist" --output-format human-readable-text
+          /usr/libexec/PlistBuddy -c "Merge $RUNNER_TEMP/assets.plist" Payload/LumitProbe.app/Info.plist
+          test -f Payload/LumitProbe.app/Assets.car
+          plutil -lint Payload/LumitProbe.app/Info.plist
+          lipo Payload/LumitProbe.app/LumitProbe -verify_arch arm64
+          zip -q -r LumitProbe-unsigned.ipa Payload
+          unzip -t LumitProbe-unsigned.ipa
+          shasum -a 256 LumitProbe-unsigned.ipa > LumitProbe-unsigned.ipa.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: optovox-ios-probe-unsigned
+          name: lumit-ios-probe-unsigned
           path: |
-            OptovoxProbe-unsigned.ipa
-            OptovoxProbe-unsigned.ipa.sha256
+            LumitProbe-unsigned.ipa
+            LumitProbe-unsigned.ipa.sha256
           if-no-files-found: error
           retention-days: 7
   android-probe:
@@ -79,6 +79,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          python3 design/generate_launch_sound.py research/bundle1/native/android/src/main/assets/launch_signature.mp3
           python3 design/generate_prism_glb.py research/bundle1/native/android/src/main/assets/prism.glb
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
@@ -91,17 +93,17 @@ jobs:
           fi
           curl --fail --location --silent --show-error https://services.gradle.org/distributions/gradle-9.6.1-bin.zip -o /tmp/gradle.zip
           echo "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  /tmp/gradle.zip" | sha256sum --check
-          unzip -q /tmp/gradle.zip -d /tmp/optovox-gradle
-          /tmp/optovox-gradle/gradle-9.6.1/bin/gradle -p research/bundle1/native/android --no-daemon testDebugUnitTest assembleDebug
+          unzip -q /tmp/gradle.zip -d /tmp/lumit-gradle
+          /tmp/lumit-gradle/gradle-9.6.1/bin/gradle -p research/bundle1/native/android --no-daemon testDebugUnitTest assembleDebug
           mkdir -p artifacts
           shopt -s nullglob
           apks=(research/bundle1/native/android/build/outputs/apk/debug/*.apk)
           [[ ${#apks[@]} -eq 1 ]]
-          cp "${apks[0]}" artifacts/OptovoxProbe-debug.apk
-          (cd artifacts && sha256sum OptovoxProbe-debug.apk > OptovoxProbe-debug.apk.sha256)
+          cp "${apks[0]}" artifacts/LumitProbe-debug.apk
+          (cd artifacts && sha256sum LumitProbe-debug.apk > LumitProbe-debug.apk.sha256)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: optovox-android-probe-debug
+          name: lumit-android-probe-debug
           path: artifacts/
           if-no-files-found: error
           retention-days: 7

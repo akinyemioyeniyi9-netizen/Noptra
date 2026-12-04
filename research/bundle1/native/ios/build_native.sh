@@ -19,6 +19,8 @@ tar -xzf "$archive" -C "$tmp"
 header="$(find "$tmp" -path '*/include/filament/Engine.h' -print -quit)"
 test -n "$header"
 dist="${header%/include/filament/Engine.h}"
+command -v ffmpeg >/dev/null || brew install ffmpeg
+python3 "$root/design/generate_launch_sound.py" "$out/launch_signature.mp3"
 python3 "$root/design/generate_prism_glb.py" "$out/prism.glb"
 # Select correct slices by XCFramework metadata rather than guessing archive layout.
 python3 - "$dist" "$variant" "$arch" > "$tmp/libs" <<'PY'
@@ -39,9 +41,9 @@ PY
 libs=()
 while IFS= read -r lib; do libs+=("-Xlinker" "$lib");done < "$tmp/libs"
 xcrun --sdk "$platform" clang++ -target "$target" -isysroot "$sdk" -std=c++20 -fobjc-arc -I "$dist/include" -c "$src/PrismFilamentSurface.mm" -o "$tmp/prism.o"
-xcrun --sdk "$platform" swiftc -target "$target" -sdk "$sdk" -parse-as-library -D OPTOVOX_FILAMENT -import-objc-header "$src/PrismFilamentSurface.h" \
+xcrun --sdk "$platform" swiftc -target "$target" -sdk "$sdk" -parse-as-library -D LUMIT_FILAMENT -import-objc-header "$src/PrismFilamentSurface.h" \
  "$src/TorchCapability.swift" "$src/LabPolicy.swift" "$src/BrandMotion.swift" "$src/BrandUI.swift" "$src/PrismGpu.swift" "$src/OpticalLab.swift" "$src/ProbeApp.swift" "$tmp/prism.o" \
- "${libs[@]}" -lc++ -lz -framework Metal -framework MetalKit -framework QuartzCore -framework CoreVideo -framework CoreGraphics -framework CoreFoundation -framework IOSurface -framework IOKit -framework CoreMedia -framework OpenGLES -o "$out/OptovoxProbe"
+ "${libs[@]}" -lc++ -lz -framework Metal -framework MetalKit -framework QuartzCore -framework CoreVideo -framework CoreGraphics -framework CoreFoundation -framework IOSurface -framework IOKit -framework CoreMedia -framework OpenGLES -o "$out/LumitProbe"
 mkdir -p "$out/ThirdPartyLicenses"
 cp "$dist/LICENSE" "$out/ThirdPartyLicenses/Filament-LICENSE"
 echo "Filament 1.81.0, $platform/$arch, official archive SHA-256 verified."

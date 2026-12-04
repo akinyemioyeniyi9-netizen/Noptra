@@ -1,4 +1,4 @@
-name: Optovox runtime visual evidence
+name: Lumit runtime visual evidence
 on:
   pull_request:
     branches: [main]
@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           src=research/bundle1/native/ios
-          app="$RUNNER_TEMP/OptovoxProbe.app"
+          app="$RUNNER_TEMP/LumitProbe.app"
           mkdir -p "$app"
           bash "$src/build_native.sh" iphonesimulator "$(uname -m)" "$app"
           cp "$src/Info.plist" "$app/Info.plist"
@@ -43,18 +43,18 @@ jobs:
           udid="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; a=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]; print(a[-1]["udid"])')"
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
-          xcrun simctl install "$udid" "$RUNNER_TEMP/OptovoxProbe.app"
+          xcrun simctl install "$udid" "$RUNNER_TEMP/LumitProbe.app"
           id=com.optovox.research.probe
           xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 || true
           cap() { local name="$1"; shift; xcrun simctl terminate "$udid" "$id" || true; xcrun simctl launch "$udid" "$id" "$@"; sleep 5; xcrun simctl io "$udid" screenshot "$out/$name.png"; }
           xcrun simctl ui "$udid" appearance dark
-          for ms in 600 1300 2300; do cap "launch-${ms}ms" -optovoxFrame "$ms"; done
+          for ms in 600 1300 2300; do cap "launch-${ms}ms" -lumitFrame "$ms"; done
           for appearance in dark light; do
             xcrun simctl ui "$udid" appearance "$appearance"
-            for tab in 0 1 2; do cap "$appearance-tab-$tab" -optovoxTab "$tab"; done
+            for tab in 0 1 2; do cap "$appearance-tab-$tab" -lumitTab "$tab"; done
           done
           xcrun simctl ui "$udid" content_size accessibility-extra-extra-extra-large
-          cap "large-text-laboratory" -optovoxTab 0
+          cap "large-text-laboratory" -lumitTab 0
           for f in "$out"/*.png; do
             sips -Z 800 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null
             echo "=====BEGIN $(basename "${f%.png}.jpg")====="
@@ -64,7 +64,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}
         with:
-          name: optovox-ios-screens
+          name: lumit-ios-screens
           path: ${{ runner.temp }}/ios-screens
           if-no-files-found: error
   android-screens:
@@ -81,6 +81,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          python3 design/generate_launch_sound.py research/bundle1/native/android/src/main/assets/launch_signature.mp3
           python3 design/generate_prism_glb.py research/bundle1/native/android/src/main/assets/prism.glb
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
@@ -104,8 +106,8 @@ jobs:
           test -n "$manager"
           yes | "$manager" --sdk_root="$sdk" --licenses >/dev/null || true
           "$manager" --sdk_root="$sdk" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
-          echo no | "$(dirname "$manager")/avdmanager" create avd -n optovox -k "system-images;android-35;google_apis;x86_64" -d pixel_7 --force
-          nohup "$sdk/emulator/emulator" -avd optovox -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo no | "$(dirname "$manager")/avdmanager" create avd -n lumit -k "system-images;android-35;google_apis;x86_64" -d pixel_7 --force
+          nohup "$sdk/emulator/emulator" -avd lumit -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$sdk/platform-tools/adb"
           timeout 360 "$adb" wait-for-device
           ready=0
@@ -119,15 +121,15 @@ jobs:
           cap() { local name="$1";shift;"$adb" shell am force-stop "$id";"$adb" shell am start -W -n "$act" "$@";sleep 5;"$adb" exec-out screencap -p > "$out/$name.png"; }
           "$adb" shell settings put global animator_duration_scale 1
           "$adb" shell cmd uimode night yes
-          for ms in 600 1300 2300; do cap "launch-${ms}ms" --ei optovoxFrame "$ms";done
+          for ms in 600 1300 2300; do cap "launch-${ms}ms" --ei lumitFrame "$ms";done
           for appearance in yes no; do
             "$adb" shell cmd uimode night "$appearance"
-            for tab in 0 1 2; do cap "$appearance-tab-$tab" --ei optovoxTab "$tab";done
+            for tab in 0 1 2; do cap "$appearance-tab-$tab" --ei lumitTab "$tab";done
           done
           "$adb" shell settings put global animator_duration_scale 0
           cap reduced-motion
           "$adb" shell settings put system font_scale 2.0
-          cap large-text-laboratory --ei optovoxTab 0
+          cap large-text-laboratory --ei lumitTab 0
           for f in "$out"/*.png; do
             convert "$f" -resize 800x800 -quality 70 "${f%.png}.jpg"
             echo "=====BEGIN $(basename "${f%.png}.jpg")====="
@@ -137,6 +139,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}
         with:
-          name: optovox-android-screens
+          name: lumit-android-screens
           path: ${{ runner.temp }}/android-screens
           if-no-files-found: error

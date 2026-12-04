@@ -33,25 +33,50 @@ private val DarkColors=darkColorScheme(primary=Optical,background=Graphite,surfa
 
 class MainActivity : ComponentActivity() {
     private lateinit var lab: OpticalLab
+    private var launchPlayer: android.media.MediaPlayer? = null
+    private var soundAttempted = false
+    private val experiencePrefs by lazy { getSharedPreferences("lumit_experience", MODE_PRIVATE) }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         lab=OpticalLab(this)
         val reduced=runCatching { Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f }.getOrDefault(false) || getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode==true
-        val previewTab=if(BuildConfig.DEBUG && intent.hasExtra("optovoxTab")) intent.getIntExtra("optovoxTab",0).coerceIn(0,2) else null
-        val previewFrame=if(BuildConfig.DEBUG && intent.hasExtra("optovoxFrame")) intent.getIntExtra("optovoxFrame",2600).coerceIn(0,2600).toFloat() else null
-        setContent { MaterialTheme(colorScheme=if(isSystemInDarkTheme()) DarkColors else LightColors) { Root(lab,reduced,previewTab,previewFrame) { share(it) } } }
+        val previewTab=if(BuildConfig.DEBUG && intent.hasExtra("lumitTab")) intent.getIntExtra("lumitTab",0).coerceIn(0,2) else null
+        val previewFrame=if(BuildConfig.DEBUG && intent.hasExtra("lumitFrame")) intent.getIntExtra("lumitFrame",2600).coerceIn(0,2600).toFloat() else null
+        setContent { MaterialTheme(colorScheme=if(isSystemInDarkTheme()) DarkColors else LightColors) { Root(lab,reduced,previewTab,previewFrame,experiencePrefs.getBoolean("launch_sound",false),{ experiencePrefs.edit().putBoolean("launch_sound",it).apply() },{ playLaunchSound() },{ stopLaunchSound() }) { share(it) } } }
     }
     override fun onResume() { super.onResume(); lab.foreground=true; lab.refresh() }
-    override fun onPause() { lab.foreground=false; lab.stop("Application inactive"); super.onPause() }
-    override fun onDestroy() { lab.close(); super.onDestroy() }
+    override fun onPause() { stopLaunchSound(); lab.foreground=false; lab.stop("Application inactive"); super.onPause() }
+    override fun onDestroy() { stopLaunchSound(); lab.close(); super.onDestroy() }
+    private fun playLaunchSound() {
+        if(soundAttempted) return
+        soundAttempted=true
+        if(!experiencePrefs.getBoolean("launch_sound",false)) return
+        val manager=getSystemService(android.media.AudioManager::class.java) ?: return
+        val access=getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        if(manager.ringerMode!=android.media.AudioManager.RINGER_MODE_NORMAL || manager.isMusicActive || manager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)==0 || access?.isTouchExplorationEnabled==true) return
+        try {
+            val player=android.media.MediaPlayer()
+            launchPlayer=player
+            player.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            assets.openFd("launch_signature.mp3").use { player.setDataSource(it.fileDescriptor,it.startOffset,it.length) }
+            player.setVolume(.65f,.65f)
+            player.setOnCompletionListener { if(launchPlayer===it) stopLaunchSound() }
+            player.setOnErrorListener { p,_,_ -> if(launchPlayer===p) stopLaunchSound(); true }
+            player.setOnPreparedListener { if(launchPlayer===it) it.start() }
+            player.prepareAsync()
+        } catch (_:Exception) { stopLaunchSound() }
+    }
+    private fun stopLaunchSound() { launchPlayer?.let { runCatching { it.release() } }; launchPlayer=null }
     private fun share(value:String) { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,value) },"Share observations")) }
 }
 
-@Composable private fun Root(lab:OpticalLab,reduced:Boolean,previewTab:Int?,previewFrame:Float?,share:(String)->Unit) {
+@Composable private fun Root(lab:OpticalLab,reduced:Boolean,previewTab:Int?,previewFrame:Float?,soundEnabled:Boolean,onSoundChange:(Boolean)->Unit,startSound:()->Unit,stopSound:()->Unit,share:(String)->Unit) {
+    var sound by remember { mutableStateOf(soundEnabled) }
     var intro by remember { mutableStateOf(!reduced && previewTab==null) }
     var tab by remember { mutableIntStateOf(previewTab ?: 0) }
     if(intro) {
-        PrismLaunch(previewFrame) { intro=false }
+        DisposableEffect(Unit) { if(previewFrame==null && previewTab==null) startSound(); onDispose { stopSound() } }
+        PrismLaunch(previewFrame) { stopSound(); intro=false }
     } else {
         Scaffold(bottomBar={ Column { if(lab.engaged) Button(onClick={lab.stop("Manual stop")},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError),modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp).heightIn(min=48.dp)){Text("STOP LIGHT")} 
             NavigationBar { listOf("Laboratory","Records","About").forEachIndexed { index,name ->
@@ -72,7 +97,8 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         Box(Modifier.graphicsLayer{scaleX=entry.value;scaleY=entry.value}){InstrumentHero(reduced || lab.engaged || !lab.foreground)}
                         PrismPanel("IDENTITY","Beyond the screen"){PrismWordmark(color=MaterialTheme.colorScheme.onBackground);Text("Six prismatic blades converge around an open aperture, a symbol of the investigation of light.")}
-                        PrismPanel("RESEARCH INTEGRITY","What Optovox does"){Text("Research platform. Steady torch control only; spatial control and physical image projection are not established.")}
+                        PrismPanel("RESEARCH INTEGRITY","What Lumit does"){Text("Research platform. Steady torch control only; spatial control and physical image projection are not established.")}
+                        PrismPanel("EXPERIENCE","Launch sound"){Row(verticalAlignment=Alignment.CenterVertically){Text("Signature launch sound",Modifier.weight(1f));Switch(checked=sound,onCheckedChange={sound=it;onSoundChange(it)})};Text("Optional stereo sound on the next launch. Respects silent mode and reduced motion.")}
                         PrismPanel("LOCAL BY DESIGN","Privacy"){Text("No camera capture, networking or accounts. Observations remain local unless you share them.")}
                     }
                 }

@@ -22,3 +22,18 @@ for s in ("dark","light","mono"):
         assert coords==[v for xy in poly for v in xy]
 assert tokens["motion"]["launchMs"]==2600
 print("Design token contrast and logo geometry checks passed")
+
+import plistlib
+native=p.parent/"research/bundle1/native"
+manifest=ET.parse(native/"android/src/main/AndroidManifest.xml").getroot()
+assert manifest.find("application").attrib["{http://schemas.android.com/apk/res/android}label"]=="Lumit"
+with (native/"ios/Info.plist").open("rb") as f:
+    info=plistlib.load(f)
+assert info["CFBundleDisplayName"]=="Lumit" and info["CFBundleExecutable"]=="LumitProbe"
+for rel in ("android/src/main/kotlin/com/optovox/research/BrandUI.kt","android/src/main/kotlin/com/optovox/research/MainActivity.kt","ios/BrandUI.swift","ios/ProbeApp.swift"):
+    source=(native/rel).read_text()
+    assert "Optovox" not in source and "OPTOVOX" not in source,rel
+for rel in ("android/src/main/kotlin/com/optovox/research/BrandUI.kt","ios/BrandUI.swift"):
+    source=(native/rel).read_text()
+    assert '"Lu"' in source and '"mit"' in source,rel
+print("Lumit public brand consistency checks passed")

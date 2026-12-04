@@ -5,20 +5,20 @@ import AVFoundation
 private let graphite = midnight
 private let optical = glacial
 
-@main struct OptovoxProbeApp: App {
+@main struct LumitProbeApp: App {
     var body: some Scene { WindowGroup { RootView() } }
 }
 
 private enum PreviewRoute {
     static var tab: Int? {
         #if targetEnvironment(simulator)
-        if let n=ProcessInfo.processInfo.arguments.firstIndex(of:"-optovoxTab"), n+1<ProcessInfo.processInfo.arguments.count, let v=Int(ProcessInfo.processInfo.arguments[n+1]), (0...2).contains(v) {return v}
+        if let n=ProcessInfo.processInfo.arguments.firstIndex(of:"-lumitTab"), n+1<ProcessInfo.processInfo.arguments.count, let v=Int(ProcessInfo.processInfo.arguments[n+1]), (0...2).contains(v) {return v}
         #endif
         return nil
     }
     static var frame: Double? {
         #if targetEnvironment(simulator)
-        if let n=ProcessInfo.processInfo.arguments.firstIndex(of:"-optovoxFrame"), n+1<ProcessInfo.processInfo.arguments.count, let v=Double(ProcessInfo.processInfo.arguments[n+1]), v.isFinite {return min(2600,max(0,v))}
+        if let n=ProcessInfo.processInfo.arguments.firstIndex(of:"-lumitFrame"), n+1<ProcessInfo.processInfo.arguments.count, let v=Double(ProcessInfo.processInfo.arguments[n+1]), v.isFinite {return min(2600,max(0,v))}
         #endif
         return nil
     }
@@ -27,12 +27,17 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
     @StateObject private var lab = OpticalLab()
+    @AppStorage("lumit.launchSoundEnabled") private var launchSoundEnabled = false
+    @State private var launchPlayer: AVAudioPlayer?
+    @State private var soundAttempted = false
     @State private var intro = PreviewRoute.tab == nil
     @State private var tab = PreviewRoute.tab ?? 0
     var body: some View {
         Group {
             if intro && !reduced && !ProcessInfo.processInfo.isLowPowerModeEnabled {
-                PrismLaunch(fixedFrame:PreviewRoute.frame) { withAnimation(.easeInOut(duration:0.38)) {intro=false} }.transition(.opacity)
+                PrismLaunch(fixedFrame:PreviewRoute.frame) { stopLaunchSound(); withAnimation(.easeInOut(duration:0.38)) {intro=false} }.transition(.opacity)
+                    .onAppear { startLaunchSound() }
+                    .onDisappear { stopLaunchSound() }
             } else {
                 TabView(selection:Binding(get:{tab},set:{next in if next != tab {lab.stop("Left laboratory");tab=next}})) {
                     NavigationStack { LabView(lab:lab) }.tabItem { Label("Laboratory",systemImage:"lightbulb") }.tag(0)
@@ -45,11 +50,28 @@ struct RootView: View {
                 }
             }
         }
-        .onChange(of:phase) { _, new in if new != .active { lab.stop("Application inactive") } }
+        .onChange(of:phase) { _, new in if new != .active { stopLaunchSound(); lab.stop("Application inactive") } }
+        .onChange(of:reduced) { _, value in if value { stopLaunchSound() } }
         .onChange(of:tab) { _, _ in lab.stop("Left laboratory") }
         .onReceive(NotificationCenter.default.publisher(for:ProcessInfo.thermalStateDidChangeNotification)) { _ in lab.checkSafety() }
         .onReceive(Timer.publish(every:0.25,on:.main,in:.common).autoconnect()) { _ in lab.checkSafety() }
     }
+    private func startLaunchSound() {
+        guard !soundAttempted else { return }
+        soundAttempted = true
+        guard launchSoundEnabled, !reduced, PreviewRoute.frame == nil, PreviewRoute.tab == nil,
+              !UIAccessibility.isVoiceOverRunning, !ProcessInfo.processInfo.isLowPowerModeEnabled,
+              !AVAudioSession.sharedInstance().isOtherAudioPlaying,
+              let url = Bundle.main.url(forResource:"launch_signature",withExtension:"mp3") else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.ambient, mode:.default)
+            let player = try AVAudioPlayer(contentsOf:url)
+            player.volume = 0.65
+            launchPlayer = player
+            player.play()
+        } catch { launchPlayer = nil }
+    }
+    private func stopLaunchSound() { launchPlayer?.stop(); launchPlayer = nil }
 }
 
 struct LabView: View {
@@ -94,7 +116,7 @@ struct LabView: View {
                 Button("Refresh capabilities") { lab.refresh() }.disabled(lab.engaged)
                 }
             }.padding(20)
-        }.background(scheme == .dark ? midnight:Color(red:243.0/255,green:247.0/255,blue:252.0/255)).navigationTitle("Optovox")
+        }.background(scheme == .dark ? midnight:Color(red:243.0/255,green:247.0/255,blue:252.0/255)).navigationTitle("Lumit")
         .onAppear { lab.refresh(); if reduced || ProcessInfo.processInfo.isLowPowerModeEnabled {entered=true} else { withAnimation(.easeOut(duration:0.38)) {entered=true} } }.onDisappear { lab.stop("Left laboratory"); entered=false }
     }
 }
@@ -111,7 +133,7 @@ struct RecordsView: View {
                     midnight
                     OpticalDepth(frozen:reduced || lab.engaged || ProcessInfo.processInfo.isLowPowerModeEnabled)
                     VStack(alignment:.leading,spacing:12) {
-                        Text("OPTOVOX / ARCHIVE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(glacial)
+                        Text("LUMIT / ARCHIVE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(glacial)
                         Image(systemName:"waveform.path").font(.system(size:42,weight:.light)).foregroundStyle(glacial).accessibilityHidden(true)
                         Text("Research journal").font(.largeTitle.bold()).foregroundStyle(.white)
                         Text("\(lab.records.count) local observations").foregroundStyle(.white.opacity(0.85))
@@ -134,6 +156,7 @@ struct RecordsView: View {
     }
 }
 struct AboutView: View {
+    @AppStorage("lumit.launchSoundEnabled") private var launchSoundEnabled = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
@@ -144,8 +167,12 @@ struct AboutView: View {
                     PrismWordmark()
                     Text("Six prismatic blades converge around an open aperture, a symbol of the investigation of light.")
                 }
-                PrismPanel(title:"RESEARCH INTEGRITY",subtitle:"What Optovox does") {
-                    Text("Optovox is an optical research platform. This laboratory controls only the documented steady torch. A capability report, screen graphic or observation is not proof of physical image projection.")
+                PrismPanel(title:"RESEARCH INTEGRITY",subtitle:"What Lumit does") {
+                    Text("Lumit is an optical research platform. This laboratory controls only the documented steady torch. A capability report, screen graphic or observation is not proof of physical image projection.")
+                }
+                PrismPanel(title:"EXPERIENCE",subtitle:"Launch sound") {
+                    Toggle("Signature launch sound",isOn:$launchSoundEnabled)
+                    Text("Optional stereo sound on the next launch. Respects silent mode and reduced motion.").font(.caption).foregroundStyle(.secondary)
                 }
                 PrismPanel(title:"LOCAL BY DESIGN",subtitle:"Privacy") {
                     Text("No account, networking, camera capture or personal content required. Observations are stored locally and shared only by you.")

@@ -41,7 +41,7 @@ def build(path):
         p,n=polygon_mesh(poly,.12 if i<6 else .075)
         meshes.append(dict(primitives=[dict(attributes=dict(POSITION=vecs(p,True),NORMAL=vecs(n)),material=i,mode=4)]))
         nodes.append(dict(mesh=i,name=f"Facet_{i+1:02}"))
-    d=dict(asset=dict(version="2.0",generator="Optovox deterministic prism mesh"),scene=0,scenes=[dict(nodes=list(range(len(nodes))))],nodes=nodes,meshes=meshes,materials=materials,accessors=access,bufferViews=views,buffers=[dict(byteLength=len(blob))])
+    d=dict(asset=dict(version="2.0",generator="Lumit deterministic prism mesh"),scene=0,scenes=[dict(nodes=list(range(len(nodes))))],nodes=nodes,meshes=meshes,materials=materials,accessors=access,bufferViews=views,buffers=[dict(byteLength=len(blob))])
     raw=json.dumps(d,separators=(",",":")).encode();raw+=b" "*((-len(raw))%4);blob+=b"\0"*((-len(blob))%4)
     out=struct.pack("<4sII",b"glTF",2,12+8+len(raw)+8+len(blob))+struct.pack("<I4s",len(raw),b"JSON")+raw+struct.pack("<I4s",len(blob),b"BIN\0")+blob
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(out)
