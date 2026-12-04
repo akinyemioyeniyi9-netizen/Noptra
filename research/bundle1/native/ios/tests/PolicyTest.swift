@@ -23,8 +23,10 @@ import Foundation
         precondition(ProjectionSettings(keystoneH:99).normalized().keystoneH==30)
         precondition(ProjectionSettings(margin:-5).normalized().margin==0)
         precondition(ProjectionSettings.decode(lens.encoded())==lens)
-        precondition(StagePolicy.normalize(x:50,y:25,width:100,height:50)==CGPoint(x:0.5,y:0.5))
-        precondition(StagePolicy.normalize(x:-10,y:900,width:100,height:50)==CGPoint(x:0,y:1))
+        let centre=StagePolicy.normalize(x:50,y:25,width:100,height:50)!
+        precondition(centre.x==0.5 && centre.y==0.5)
+        let corner=StagePolicy.normalize(x:-10,y:900,width:100,height:50)!
+        precondition(corner.x==0 && corner.y==1)
         precondition(StagePolicy.normalize(x:1,y:1,width:0,height:50)==nil && StagePolicy.normalize(x:.nan,y:1,width:10,height:10)==nil)
         precondition(StagePolicy.showsContent(connected:true,presenting:true) && !StagePolicy.showsContent(connected:false,presenting:true) && !StagePolicy.showsContent(connected:true,presenting:false))
         precondition(StagePolicy.page(0,step:-1,count:5)==0 && StagePolicy.page(4,step:1,count:5)==4 && StagePolicy.page(2,step:1,count:5)==3 && StagePolicy.page(3,step:1,count:0)==0)
