@@ -1,0 +1,26 @@
+import Foundation
+enum PlaybackPolicy {
+    static let audioExtensions:Set<String> = ["mp3","wav","wave","aac","m4a","flac","ogg","oga","aiff","aif","opus","caf"]
+    static let visualNames=["Liquid Prism","Aurora","Nebula","Pulse","Particle Flow","Crystal","Wavefield","Solar","Kaleidoscope","Abyss","Silk","Infinity"]
+    static func nextIndex(count:Int,current:Int,direction:Int,repeatMode:String,automatic:Bool)->Int? {
+        guard count>0,current>=0,current<count else{return nil}
+        if automatic && repeatMode=="One"{return current}
+        let next=current+(direction<0 ? -1:1)
+        if (0..<count).contains(next){return next}
+        return repeatMode=="All" ? (next+count)%count:nil
+    }
+    static func duration(_ value:Double)->Double {value.isFinite ? min(3600,max(1,value)):10}
+}
+struct PlaybackPreferences:Codable,Equatable {
+    var automatic=false
+    var duration=10.0
+    var repeatMode="Off"
+    var shuffle=false
+    var transition="Crossfade"
+    var speed=1.0
+    var visual=0
+    var rotateVisuals=false
+    var visualIntensity=0.6
+    var palette=0
+    var autoHide=true
+}

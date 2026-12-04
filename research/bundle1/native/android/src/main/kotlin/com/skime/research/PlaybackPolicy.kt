@@ -1,0 +1,13 @@
+package com.skime.research
+internal object PlaybackPolicy {
+    val audioExtensions=setOf("mp3","wav","wave","aac","m4a","flac","ogg","oga","aiff","aif","opus","caf")
+    val visualNames=listOf("Liquid Prism","Aurora","Nebula","Pulse","Particle Flow","Crystal","Wavefield","Solar","Kaleidoscope","Abyss","Silk","Infinity")
+    fun nextIndex(count:Int,current:Int,direction:Int,repeatMode:String,automatic:Boolean):Int? {
+        if(count<=0||current !in 0 until count)return null
+        if(automatic&&repeatMode=="One")return current
+        val next=current+if(direction<0)-1 else 1
+        return if(next in 0 until count)next else if(repeatMode=="All")(next+count)%count else null
+    }
+    fun duration(value:Double)=if(value.isFinite())value.coerceIn(1.0,3600.0)else 10.0
+}
+internal data class PlaybackPreferences(val automatic:Boolean=false,val duration:Double=10.0,val repeatMode:String="Off",val shuffle:Boolean=false,val transition:String="Crossfade",val speed:Float=1f,val visual:Int=0,val rotateVisuals:Boolean=false,val visualIntensity:Float=.6f,val palette:Int=0,val autoHide:Boolean=true)
