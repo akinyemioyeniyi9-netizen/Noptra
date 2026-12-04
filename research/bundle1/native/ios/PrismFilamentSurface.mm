@@ -9,6 +9,8 @@
 #include <filament/Scene.h>
 #include <filament/LightManager.h>
 #include <gltfio/AssetLoader.h>
+#include <gltfio/FilamentInstance.h>
+#include <gltfio/Animator.h>
 #include <gltfio/FilamentAsset.h>
 #include <gltfio/MaterialProvider.h>
 #include <gltfio/ResourceLoader.h>
@@ -111,6 +113,8 @@ using utils::EntityManager;
     double p=_elapsed/2600.0;
     double yaw=(1-p)*.8+_tiltY*.0174532925,pitch=(1-p)*.25+_tiltX*.0174532925;
     _camera->lookAt({std::sin(yaw)*4.2,std::sin(pitch)*4.2,4.2},{0,0,0},{0,1,0});
+    auto animator=_asset->getInstance()->getAnimator();
+    if (animator && animator->getAnimationCount()>0) {animator->applyAnimation(0,float(_elapsed/1000.0));animator->updateBoneMatrices();}
     if (_renderer->beginFrame(_chain)) {
         _renderer->render(_view);_renderer->endFrame();
         if (!_first) {_first=YES;self.alpha=1;if(self.onFirstFrame)self.onFirstFrame();}

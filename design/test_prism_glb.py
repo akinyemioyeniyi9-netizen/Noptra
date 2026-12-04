@@ -6,6 +6,11 @@ with tempfile.TemporaryDirectory() as d:
     magic,version,length=struct.unpack_from("<4sII",raw);assert (magic,version,length)==(b"glTF",2,len(raw))
     n,kind=struct.unpack_from("<I4s",raw,12);assert kind==b"JSON"
     g=json.loads(raw[20:20+n]);assert len(g["meshes"])==7 and len(g["materials"])==7
+    animation=g["animations"][0];assert len(animation["channels"])==14
+    assert {c["target"]["node"] for c in animation["channels"]}==set(range(7))
+    for s in animation["samplers"]:
+        a=g["accessors"][s["input"]];b=g["accessors"][s["output"]]
+        assert a["min"]==[0.] and a["max"]==[2.7] and a["count"]==b["count"]==5
     size,kind=struct.unpack_from("<I4s",raw,20+n);assert kind==b"BIN\0"
     data=raw[28+n:];assert len(data)==size and size>=g["buffers"][0]["byteLength"]
     for mesh in g["meshes"]:

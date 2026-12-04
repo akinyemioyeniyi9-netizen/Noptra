@@ -41,7 +41,33 @@ def build(path):
         p,n=polygon_mesh(poly,.12 if i<6 else .075)
         meshes.append(dict(primitives=[dict(attributes=dict(POSITION=vecs(p,True),NORMAL=vecs(n)),material=i,mode=4)]))
         nodes.append(dict(mesh=i,name=f"Facet_{i+1:02}"))
-    d=dict(asset=dict(version="2.0",generator="Skime deterministic prism mesh"),scene=0,scenes=[dict(nodes=list(range(len(nodes))))],nodes=nodes,meshes=meshes,materials=materials,accessors=access,bufferViews=views,buffers=[dict(byteLength=len(blob))])
+    # Shared launch choreography: individual solid facets travel in xyz and rotate
+    # into the canonical aperture. Hold the finished mark through 2.7s so sampling
+    # at 2.6s never wraps a looping glTF animator to its initial state.
+    def animation_accessor(rows,kind):
+        off=len(blob)
+        for row in rows:blob.extend(struct.pack("<"+"f"*len(row),*row))
+        views.append(dict(buffer=0,byteOffset=off,byteLength=len(blob)-off))
+        a=dict(bufferView=len(views)-1,componentType=5126,count=len(rows),type=kind)
+        if kind=="SCALAR":a.update(min=[rows[0][0]],max=[rows[-1][0]])
+        access.append(a);return len(access)-1
+    samplers=[];channels=[]
+    for i,poly in enumerate(G["blades"]+[G["core"]]):
+        angle=math.atan2(50-sum(y for x,y in poly)/len(poly),sum(x for x,y in poly)/len(poly)-50)
+        if i==6:angle=0
+        start=.12+i*.10 if i<6 else .85
+        end=1.60+i*.09 if i<6 else 2.12
+        times=[(0.,),(start,),(start+(end-start)*.56,),(end,),(2.7,)]
+        t=animation_accessor(times,"SCALAR")
+        dist=.38 if i<6 else 0
+        translations=[(dist*math.cos(angle),dist*math.sin(angle),-.50 if i<6 else -.8)]*2+[(.09*math.cos(angle),.09*math.sin(angle),.12),(0.,0.,0.),(0.,0.,0.)]
+        rotations=[(0.,0.,math.sin(-.30),math.cos(-.30))]*2+[(0.,0.,math.sin(.07),math.cos(.07)),(0.,0.,0.,1.),(0.,0.,0.,1.)]
+        for name,rows,kind in [("translation",translations,"VEC3"),("rotation",rotations,"VEC4")]:
+            output=animation_accessor(rows,kind)
+            samplers.append(dict(input=t,output=output,interpolation="LINEAR"))
+            channels.append(dict(sampler=len(samplers)-1,target=dict(node=i,path=name)))
+    animation=dict(name="Skime aperture assembly",samplers=samplers,channels=channels)
+    d=dict(asset=dict(version="2.0",generator="Skime deterministic prism mesh"),scene=0,scenes=[dict(nodes=list(range(len(nodes))))],nodes=nodes,meshes=meshes,animations=[animation],materials=materials,accessors=access,bufferViews=views,buffers=[dict(byteLength=len(blob))])
     raw=json.dumps(d,separators=(",",":")).encode();raw+=b" "*((-len(raw))%4);blob+=b"\0"*((-len(blob))%4)
     out=struct.pack("<4sII",b"glTF",2,12+8+len(raw)+8+len(blob))+struct.pack("<I4s",len(raw),b"JSON")+raw+struct.pack("<I4s",len(blob),b"BIN\0")+blob
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(out)

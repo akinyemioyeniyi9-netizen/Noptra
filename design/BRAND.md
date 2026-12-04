@@ -10,3 +10,5 @@ Laboratory: immersive instrument hero, live command status, separately grouped c
 
 ## Sonic identity and rebrand compatibility
 Original 2.35-second stereo optical signature, 44.1 kHz, MP3 192 kb/s, generated without third-party samples. The signature is optional and off by default. It follows the cold-launch visual reveal, never loops, skips preview and reduced-motion paths, respects silent mode, and stops when skipped or inactive. Auditory quality and device playback require physical verification. Skime is the selected working name, inspired by the Scots word skime (a gleam or flash of light), subject to formal clearance. Existing internal application identifiers and observation keys intentionally remain stable for upgrade continuity. The existing Prism Aperture geometry remains pending visual acceptance.
+
+The solid aperture facets now assemble in three dimensions using the shared GLB animation timeline; native vector fallback remains available without decorative GPU effects. The assembled pose is shared across launch and workspace. Physical device and actual runtime visual acceptance remain outstanding.

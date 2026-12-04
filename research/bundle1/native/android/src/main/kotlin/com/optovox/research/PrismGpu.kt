@@ -39,6 +39,7 @@ private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):Te
                 val pitch=(1-p)*.25f+tiltX*.0174533f
                 try {
                     m.camera.lookAt((sin(yaw.toDouble())*3.1),sin(pitch.toDouble())*3.1,3.1,0.0,0.0,0.0,0.0,1.0,0.0)
+                    m.animator?.let { a -> if(a.animationCount>0){a.applyAnimation(0,elapsed.coerceIn(0f,2600f)/1000f);a.updateBoneMatrices()} }
                     if(m.render(time) && m.progress>=1f && !drawn){drawn=true;alpha=1f;ready(true)}
                 } catch(e:Exception) {alpha=0f;ready(false);return}
             }

@@ -56,6 +56,7 @@ jobs:
           cap() {
             local name="$1"; shift
             xcrun simctl terminate "$udid" "$id" || true
+            sleep 2
             rm -f "$marker"
             local result pid ready=0
             result="$(xcrun simctl launch "$udid" "$id" "$@")"
@@ -148,13 +149,23 @@ jobs:
           ready=0
           for i in $(seq 1 120); do
             if ! kill -0 "$emulator_pid" 2>/dev/null; then tail -100 "$out/emulator.log"; exit 1; fi
-            if [ "$(timeout 5 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then ready=1;break;fi
+            if [ "$(timeout 5 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ] && timeout 15 "$adb" shell pm path android 2>/dev/null | grep -q "^package:"; then ready=1;break;fi
             if (( i % 15 == 0 )); then "$adb" devices -l; tail -10 "$out/emulator.log"; fi
             sleep 4
           done
           [ "$ready" = 1 ] || { "$adb" devices -l; tail -100 "$out/emulator.log"; exit 1; }
-          "$adb" shell input keyevent 82
-          "$adb" install -r research/bundle1/native/android/build/outputs/apk/debug/*.apk
+          retry_adb() {
+            for attempt in $(seq 1 6); do
+              if timeout 90 "$adb" "$@"; then return 0; fi
+              "$adb" devices -l
+              sleep 5
+            done
+            "$adb" logcat -d -t 500 > "$out/adb.log" 2>&1 || true
+            tail -80 "$out/emulator.log" || true
+            return 1
+          }
+          retry_adb shell input keyevent 82
+          retry_adb install -r research/bundle1/native/android/build/outputs/apk/debug/*.apk
           id=com.optovox.research.probe
           act="$id/com.optovox.research.MainActivity"
           cap() { local name="$1";shift;"$adb" shell am force-stop "$id";"$adb" shell am start -W -n "$act" "$@";sleep 5;"$adb" shell pidof "$id" >/dev/null;"$adb" shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -F "$id" >/dev/null;"$adb" exec-out screencap -p > "$out/$name.png"; test -s "$out/$name.png"; }
@@ -170,7 +181,7 @@ jobs:
           "$adb" shell settings put system font_scale 2.0
           cap large-text-laboratory --ei skimeTab 0
           for f in "$out"/*.png; do
-            convert "$f" -resize 800x800 -quality 70 "${f%.png}.jpg"
+            ffmpeg -hide_banner -loglevel error -y -i "$f" -vf "scale=800:800:force_original_aspect_ratio=decrease" -frames:v 1 "${f%.png}.jpg"
             echo "=====BEGIN $(basename "${f%.png}.jpg")====="
             base64 -w 3000 "${f%.png}.jpg"; echo
             echo "=====END $(basename "${f%.png}.jpg")====="

@@ -5,3 +5,5 @@ Android dependency: com.google.android.filament:filament-utils-android:1.81.0, w
 Visual renderers must not access torch, camera, media or network. Reduced motion, background, low power and active optical experiment use static native fallback. Real GPU device measurements and native visual review remain required. Native GPU shader embellishments (AGSL/MSL) are added only when profiling demonstrates benefit over Filament and native gradients; no duplicate full renderer. No optical measurement/projection claim.
 
 Filament 1.81.0 AAR metadata requires API 37. Android build toolchain updated to AGP 9.4.0, Gradle 9.6.1 and Kotlin/Compose compiler 2.4.21; minSdk 26 and targetSdk 35 unchanged. Source: https://developer.android.com/build/releases/agp-9-4-0-release-notes
+
+Shared glTF animation includes 14 translation/rotation channels on seven independently animated solid facets. Native Filament animators sample a deterministic launch clock, preserving the assembled pose at 2.6 seconds. The mesh and animation validation gate checks structure and timing. Runtime GPU evidence remains mandatory.
