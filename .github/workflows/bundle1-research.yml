@@ -49,7 +49,7 @@ jobs:
           "$RUNNER_TEMP/lab-policy-test"
           mkdir -p Payload/OptovoxProbe.app
           sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
-          xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk "$sdk" -parse-as-library "$src/TorchCapability.swift" "$src/LabPolicy.swift" "$src/OpticalLab.swift" "$src/ProbeApp.swift" -o Payload/OptovoxProbe.app/OptovoxProbe
+          xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -sdk "$sdk" -parse-as-library "$src/TorchCapability.swift" "$src/LabPolicy.swift" "$src/BrandMotion.swift" "$src/BrandUI.swift" "$src/OpticalLab.swift" "$src/ProbeApp.swift" -o Payload/OptovoxProbe.app/OptovoxProbe
           cp "$src/Info.plist" Payload/OptovoxProbe.app/Info.plist
           python3 design/generate_assets.py "$RUNNER_TEMP/Assets.xcassets"
           xcrun actool "$RUNNER_TEMP/Assets.xcassets" --compile Payload/OptovoxProbe.app --platform iphoneos --minimum-deployment-target 17.0 --target-device iphone --app-icon AppIcon --output-partial-info-plist "$RUNNER_TEMP/assets.plist" --output-format human-readable-text
