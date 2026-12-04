@@ -52,6 +52,8 @@ jobs:
           }
           cap() {
             local name="$1"; shift
+            local expected=launch
+            case "$name" in *tab-*) expected="tab-${name##*-}";; large-text-*) expected=tab-0;; esac
             for attempt in 1 2; do
               echo "Capturing portable preview: $name (attempt $attempt)"
               simctl terminate "$udid" "$id" || true
@@ -62,11 +64,11 @@ jobs:
                 echo "$result"
                 pid="$(echo "$result" | awk '{print $NF}')"
                 for i in $(seq 1 60); do
-                  if [ -s "$marker" ]; then ready=1;break;fi
+                  if [ "$(cat "$marker" 2>/dev/null || true)" = "$pid:$expected" ]; then ready=1;break;fi
                   sleep 1
                 done
                 if [ "$ready" = 1 ] && [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
-                  sleep 3
+                  sleep 8
                   if kill -0 "$pid" 2>/dev/null && simctl io "$udid" screenshot "$out/$name.png" && test -s "$out/$name.png"; then
                     simctl terminate "$udid" "$id" || true
                     return 0
@@ -90,6 +92,16 @@ jobs:
           done
           simctl ui "$udid" content_size accessibility-extra-extra-extra-large
           cap "large-text-laboratory" -skimeTab 0
+          # Distinct views must not be identical launch placeholders.
+          python3 - "$out" <<'PY'
+          import hashlib,pathlib,sys
+          p=pathlib.Path(sys.argv[1]); names=["launch-600ms","launch-1300ms","launch-2300ms","dark-tab-0","dark-tab-1","dark-tab-2","light-tab-0","light-tab-1","light-tab-2","large-text-laboratory"]
+          hashes={}
+          for name in names:
+              h=hashlib.sha256((p/(name+".png")).read_bytes()).hexdigest()
+              if h in hashes: raise SystemExit(f"Duplicate screenshot: {name} and {hashes[h]}")
+              hashes[h]=name
+          PY
           for f in "$out"/*.png; do
             sips -Z 800 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null
             echo "=====BEGIN $(basename "${f%.png}.jpg")====="

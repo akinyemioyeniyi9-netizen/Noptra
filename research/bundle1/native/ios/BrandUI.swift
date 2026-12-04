@@ -133,7 +133,10 @@ struct InstrumentHero:View {
     @State private var tilt:CGSize = .zero
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
-            HStack { Text("SKIME / R&D").font(.caption2.weight(.semibold)).tracking(2);Spacer();Text("RESEARCH").font(.caption2.weight(.bold)).padding(7).background(.white.opacity(0.10),in:Capsule()) }.foregroundStyle(glacial)
+            ViewThatFits(in:.horizontal) {
+                HStack { Text("SKIME / R&D").font(.caption2.weight(.semibold)).tracking(2).fixedSize(); Spacer(minLength:8); Text("RESEARCH").font(.caption2.weight(.bold)).fixedSize().padding(7).background(.white.opacity(0.10),in:Capsule()) }
+                VStack(alignment:.leading,spacing:8) { Text("SKIME / R&D").font(.caption2.weight(.semibold)).tracking(1).fixedSize(horizontal:false,vertical:true); Text("RESEARCH").font(.caption2.weight(.bold)).padding(7).background(.white.opacity(0.10),in:RoundedRectangle(cornerRadius:10)).fixedSize(horizontal:false,vertical:true) }
+            }.foregroundStyle(glacial)
             ZStack {
                 ForEach(0..<3) { j in
                     Circle().strokeBorder(LinearGradient(colors:[glacial.opacity(0.65),.white.opacity(0.08),ember.opacity(0.45)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2).frame(width:CGFloat(145+j*20),height:CGFloat(145+j*20)).rotation3DEffect(.degrees(Double(28+j*10)),axis:(x:1,y:0,z:0)).offset(y:CGFloat(j*7-7))

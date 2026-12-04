@@ -10,6 +10,13 @@ private let optical = glacial
 }
 
 private enum PreviewRoute {
+    static func markReady(_ route:String) {
+        #if targetEnvironment(simulator)
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent("skime-ui-ready")
+        let pid = ProcessInfo.processInfo.processIdentifier
+        try? Data("\(pid):\(route)".utf8).write(to:marker,options:.atomic)
+        #endif
+    }
     static var tab: Int? {
         #if targetEnvironment(simulator)
         if let n=ProcessInfo.processInfo.arguments.firstIndex(of:"-skimeTab"), n+1<ProcessInfo.processInfo.arguments.count, let v=Int(ProcessInfo.processInfo.arguments[n+1]), (0...2).contains(v) {return v}
@@ -36,25 +43,19 @@ struct RootView: View {
         Group {
             if intro && !reduced && !ProcessInfo.processInfo.isLowPowerModeEnabled {
                 PrismLaunch(fixedFrame:PreviewRoute.frame) { stopLaunchSound(); withAnimation(.easeInOut(duration:0.38)) {intro=false} }.transition(.opacity)
-                    .onAppear { startLaunchSound() }
+                    .onAppear { startLaunchSound() }.task { try? await Task.sleep(for:.seconds(2)); if !Task.isCancelled { PreviewRoute.markReady("launch") } }
                     .onDisappear { stopLaunchSound() }
             } else {
                 TabView(selection:Binding(get:{tab},set:{next in if next != tab {lab.stop("Left laboratory");tab=next}})) {
-                    NavigationStack { LabView(lab:lab) }.tabItem { Label("Laboratory",systemImage:"lightbulb") }.tag(0)
-                    NavigationStack { RecordsView(lab:lab) }.tabItem { Label("Records",systemImage:"list.bullet.rectangle") }.tag(1)
-                    NavigationStack { AboutView() }.tabItem { Label("About",systemImage:"info.circle") }.tag(2)
+                    NavigationStack { LabView(lab:lab).task { try? await Task.sleep(for:.seconds(2)); if !Task.isCancelled { PreviewRoute.markReady("tab-0") } } }.tabItem { Label("Laboratory",systemImage:"lightbulb") }.tag(0)
+                    NavigationStack { RecordsView(lab:lab).task { try? await Task.sleep(for:.seconds(2)); if !Task.isCancelled { PreviewRoute.markReady("tab-1") } } }.tabItem { Label("Records",systemImage:"list.bullet.rectangle") }.tag(1)
+                    NavigationStack { AboutView().task { try? await Task.sleep(for:.seconds(2)); if !Task.isCancelled { PreviewRoute.markReady("tab-2") } } }.tabItem { Label("About",systemImage:"info.circle") }.tag(2)
                 }.safeAreaInset(edge:.bottom,spacing:0) {
                     if lab.engaged {
                         Button { lab.stop("Manual stop") } label: { Label("STOP LIGHT",systemImage:"stop.fill").font(.headline).frame(maxWidth:.infinity,minHeight:48) }.buttonStyle(.borderedProminent).tint(.red).padding(.horizontal,16).padding(.vertical,8).background(.regularMaterial)
                     }
                 }
             }
-        }
-        .onAppear {
-            #if targetEnvironment(simulator)
-            let marker = FileManager.default.temporaryDirectory.appendingPathComponent("skime-ui-ready")
-            try? Data("root-visible".utf8).write(to: marker, options:.atomic)
-            #endif
         }
         .onChange(of:phase) { _, new in if new != .active { stopLaunchSound(); lab.stop("Application inactive") } }
         .onChange(of:reduced) { _, value in if value { stopLaunchSound() } }
