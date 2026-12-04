@@ -1,4 +1,4 @@
-# Skyme Visual Engineering Stack V3.0
+# Skime Visual Engineering Stack V3.0
 Approved architecture: canonical vector identity, native controls (SwiftUI / Compose), shared original glTF 2.0 PBR mesh, Filament 1.81.0 (Apache-2.0), iOS Metal and Android Vulkan where supported with OpenGL fallback. Blender authoring script imports the original mesh, creates an editable studio scene and exports selected geometry. Standard build uses deterministic offline Python mesh generation to avoid a large Blender dependency on every CI job. Blender round-trip is a separate reproducibility check. Inkscape can edit the SVG exports without a runtime dependency.
 Official release: https://github.com/google/filament/releases/tag/v1.81.0
 Android dependency: com.google.android.filament:filament-utils-android:1.81.0, with transitive gltfio and core. Verify package licenses and runtime driver behavior; no paid service.

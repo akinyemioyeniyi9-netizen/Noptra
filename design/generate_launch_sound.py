@@ -1,4 +1,4 @@
-"""Original Skyme sonic mark: deterministic stereo synthesis, no sampled assets."""
+"""Original Skime sonic mark: deterministic stereo synthesis, no sampled assets."""
 import math, pathlib, struct, subprocess, sys, tempfile, wave, json
 RATE=44100
 DURATION=2.35

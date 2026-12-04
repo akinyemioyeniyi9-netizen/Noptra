@@ -40,8 +40,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         lab=OpticalLab(this)
         val reduced=runCatching { Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f }.getOrDefault(false) || getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode==true
-        val previewTab=if(BuildConfig.DEBUG && intent.hasExtra("skymeTab")) intent.getIntExtra("skymeTab",0).coerceIn(0,2) else null
-        val previewFrame=if(BuildConfig.DEBUG && intent.hasExtra("skymeFrame")) intent.getIntExtra("skymeFrame",2600).coerceIn(0,2600).toFloat() else null
+        val previewTab=if(BuildConfig.DEBUG && intent.hasExtra("skimeTab")) intent.getIntExtra("skimeTab",0).coerceIn(0,2) else null
+        val previewFrame=if(BuildConfig.DEBUG && intent.hasExtra("skimeFrame")) intent.getIntExtra("skimeFrame",2600).coerceIn(0,2600).toFloat() else null
         setContent { MaterialTheme(colorScheme=if(isSystemInDarkTheme()) DarkColors else LightColors) { Root(lab,reduced,previewTab,previewFrame,experiencePrefs.getBoolean("launch_sound",false),{ experiencePrefs.edit().putBoolean("launch_sound",it).apply() },{ playLaunchSound() },{ stopLaunchSound() }) { share(it) } } }
     }
     override fun onResume() { super.onResume(); lab.foreground=true; lab.refresh() }
@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         Box(Modifier.graphicsLayer{scaleX=entry.value;scaleY=entry.value}){InstrumentHero(reduced || lab.engaged || !lab.foreground)}
                         PrismPanel("IDENTITY","Beyond the screen"){PrismWordmark(color=MaterialTheme.colorScheme.onBackground);Text("Inspired by the Scots word skime, a gleam or flash of light. Six prismatic blades converge around an open aperture.")}
-                        PrismPanel("RESEARCH INTEGRITY","What Skyme does"){Text("Research platform. Steady torch control only; spatial control and physical image projection are not established.")}
+                        PrismPanel("RESEARCH INTEGRITY","What Skime does"){Text("Research platform. Steady torch control only; spatial control and physical image projection are not established.")}
                         PrismPanel("EXPERIENCE","Launch sound"){Row(verticalAlignment=Alignment.CenterVertically){Text("Signature launch sound",Modifier.weight(1f));Switch(checked=sound,onCheckedChange={sound=it;onSoundChange(it)})};Text("Optional stereo sound on the next launch. Respects silent mode and reduced motion.")}
                         PrismPanel("LOCAL BY DESIGN","Privacy"){Text("No camera capture, networking or accounts. Observations remain local unless you share them.")}
                     }

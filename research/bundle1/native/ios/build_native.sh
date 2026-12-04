@@ -41,9 +41,9 @@ PY
 libs=()
 while IFS= read -r lib; do libs+=("-Xlinker" "$lib");done < "$tmp/libs"
 xcrun --sdk "$platform" clang++ -target "$target" -isysroot "$sdk" -std=c++20 -fobjc-arc -I "$dist/include" -c "$src/PrismFilamentSurface.mm" -o "$tmp/prism.o"
-xcrun --sdk "$platform" swiftc -target "$target" -sdk "$sdk" -parse-as-library -D SKYME_FILAMENT -import-objc-header "$src/PrismFilamentSurface.h" \
+xcrun --sdk "$platform" swiftc -target "$target" -sdk "$sdk" -parse-as-library -D SKIME_FILAMENT -import-objc-header "$src/PrismFilamentSurface.h" \
  "$src/TorchCapability.swift" "$src/LabPolicy.swift" "$src/BrandMotion.swift" "$src/BrandUI.swift" "$src/PrismGpu.swift" "$src/OpticalLab.swift" "$src/ProbeApp.swift" "$tmp/prism.o" \
- "${libs[@]}" -lc++ -lz -framework Metal -framework MetalKit -framework QuartzCore -framework CoreVideo -framework CoreGraphics -framework CoreFoundation -framework IOSurface -framework IOKit -framework CoreMedia -framework OpenGLES -o "$out/SkymeProbe"
+ "${libs[@]}" -lc++ -lz -framework Metal -framework MetalKit -framework QuartzCore -framework CoreVideo -framework CoreGraphics -framework CoreFoundation -framework IOSurface -framework IOKit -framework CoreMedia -framework OpenGLES -o "$out/SkimeProbe"
 mkdir -p "$out/ThirdPartyLicenses"
 cp "$dist/LICENSE" "$out/ThirdPartyLicenses/Filament-LICENSE"
 echo "Filament 1.81.0, $platform/$arch, official archive SHA-256 verified."

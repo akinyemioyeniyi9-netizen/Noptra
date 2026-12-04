@@ -5,20 +5,20 @@ import AVFoundation
 private let graphite = midnight
 private let optical = glacial
 
-@main struct SkymeProbeApp: App {
+@main struct SkimeProbeApp: App {
     var body: some Scene { WindowGroup { RootView() } }
 }
 
 private enum PreviewRoute {
     static var tab: Int? {
         #if targetEnvironment(simulator)
-        if let n=ProcessInfo.processInfo.arguments.firstIndex(of:"-skymeTab"), n+1<ProcessInfo.processInfo.arguments.count, let v=Int(ProcessInfo.processInfo.arguments[n+1]), (0...2).contains(v) {return v}
+        if let n=ProcessInfo.processInfo.arguments.firstIndex(of:"-skimeTab"), n+1<ProcessInfo.processInfo.arguments.count, let v=Int(ProcessInfo.processInfo.arguments[n+1]), (0...2).contains(v) {return v}
         #endif
         return nil
     }
     static var frame: Double? {
         #if targetEnvironment(simulator)
-        if let n=ProcessInfo.processInfo.arguments.firstIndex(of:"-skymeFrame"), n+1<ProcessInfo.processInfo.arguments.count, let v=Double(ProcessInfo.processInfo.arguments[n+1]), v.isFinite {return min(2600,max(0,v))}
+        if let n=ProcessInfo.processInfo.arguments.firstIndex(of:"-skimeFrame"), n+1<ProcessInfo.processInfo.arguments.count, let v=Double(ProcessInfo.processInfo.arguments[n+1]), v.isFinite {return min(2600,max(0,v))}
         #endif
         return nil
     }
@@ -52,7 +52,7 @@ struct RootView: View {
         }
         .onAppear {
             #if targetEnvironment(simulator)
-            let marker = FileManager.default.temporaryDirectory.appendingPathComponent("skyme-ui-ready")
+            let marker = FileManager.default.temporaryDirectory.appendingPathComponent("skime-ui-ready")
             try? Data("root-visible".utf8).write(to: marker, options:.atomic)
             #endif
         }
@@ -122,7 +122,7 @@ struct LabView: View {
                 Button("Refresh capabilities") { lab.refresh() }.disabled(lab.engaged)
                 }
             }.padding(20)
-        }.background(scheme == .dark ? midnight:Color(red:243.0/255,green:247.0/255,blue:252.0/255)).navigationTitle("Skyme")
+        }.background(scheme == .dark ? midnight:Color(red:243.0/255,green:247.0/255,blue:252.0/255)).navigationTitle("Skime")
         .onAppear { lab.refresh(); if reduced || ProcessInfo.processInfo.isLowPowerModeEnabled {entered=true} else { withAnimation(.easeOut(duration:0.38)) {entered=true} } }.onDisappear { lab.stop("Left laboratory"); entered=false }
     }
 }
@@ -139,7 +139,7 @@ struct RecordsView: View {
                     midnight
                     OpticalDepth(frozen:reduced || lab.engaged || ProcessInfo.processInfo.isLowPowerModeEnabled)
                     VStack(alignment:.leading,spacing:12) {
-                        Text("SKYME / ARCHIVE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(glacial)
+                        Text("SKIME / ARCHIVE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(glacial)
                         Image(systemName:"waveform.path").font(.system(size:42,weight:.light)).foregroundStyle(glacial).accessibilityHidden(true)
                         Text("Research journal").font(.largeTitle.bold()).foregroundStyle(.white)
                         Text("\(lab.records.count) local observations").foregroundStyle(.white.opacity(0.85))
@@ -173,8 +173,8 @@ struct AboutView: View {
                     PrismWordmark()
                     Text("Inspired by the Scots word skime, a gleam or flash of light. Six prismatic blades converge around an open aperture.")
                 }
-                PrismPanel(title:"RESEARCH INTEGRITY",subtitle:"What Skyme does") {
-                    Text("Skyme is an optical research platform. This laboratory controls only the documented steady torch. A capability report, screen graphic or observation is not proof of physical image projection.")
+                PrismPanel(title:"RESEARCH INTEGRITY",subtitle:"What Skime does") {
+                    Text("Skime is an optical research platform. This laboratory controls only the documented steady torch. A capability report, screen graphic or observation is not proof of physical image projection.")
                 }
                 PrismPanel(title:"EXPERIENCE",subtitle:"Launch sound") {
                     Toggle("Signature launch sound",isOn:$launchSoundEnabled)
