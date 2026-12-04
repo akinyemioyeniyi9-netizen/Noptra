@@ -1,0 +1,8 @@
+# Optovox | Brand identity and experience system V1.0
+Working name and line: Optovox / Beyond the screen. Research identity; commercial name and mark clearance remains outstanding.
+## Light Path
+A luminous circular source, three diverging rays and an open rectangular receiving plane. Abstract geometry represents the investigation of controlled illumination, not proof of a projection mechanism. Mark is not a scientific diagram or an observed output. Grid 100 x 100; source at (20,50), rays to (72,25), (72,50), (72,75), plane corners (72,18) to (91,82). Minimum 32 px, clear space 10 units. Do not mirror, rotate, distort or put behind body text. Dark/light/monochrome SVG and launcher variants use this geometry.
+## Tokens
+Dark Graphite #101826, panel #1C293B, text #F1F5FB, secondary #B8C8D9, optical blue #78D9FF. Light Frost #F4F7FB, panel #FFFFFF, ink #162436, secondary #43566C, optical blue #00658A. Amber safety #FBCB73 on dark / #805000 on light. Buttons use platform semantics and contrasting ink. System type SF/Roboto, display 34 bold, title 22 semibold, body 16, caption 13; text scales with system settings. Panels 20 radius, buttons 14, targets minimum 44pt/48dp. Native static launch and matching in-app reveal; skip and system reduced motion respected; no flashing or looping light effects.
+## Workspace
+Laboratory, Records, About. Clear OFF/command accepted/uncertain state; separate actual hardware and research interpretation. Explicit safety acknowledgement and activation; immediate stop; short fixed deadline; cool-down; leave/inactive/thermal shutdown. Never suggest a displayed graphic is a physical image. Input distance and user observation are unverified, no claims of calibrated measurement. No hidden networking or accounts.
