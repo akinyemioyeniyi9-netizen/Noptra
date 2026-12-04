@@ -340,7 +340,7 @@ jobs:
             local attempt="$1" deadline
             local -a reset=()
             if [[ "$attempt" == 2 ]]; then reset=(-wipe-data); fi
-            nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader -feature -Vulkan -memory 3072 "${reset[@]}" > "$out/emulator.log" 2>&1 </dev/null &
+            nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swangle -memory 3072 "${reset[@]}" > "$out/emulator.log" 2>&1 </dev/null &
             emulator_pid=$!
             deadline=$((SECONDS+240))
             while (( SECONDS < deadline )); do
@@ -484,7 +484,19 @@ jobs:
                   pid="$(adb_call shell pidof "$id" | tr -d '\r' | awk '{print $1}')"
                   if adb_call logcat -d --pid="$pid" -s SkimeAudit:I | grep -E "SKIME_GPU_FRAME scene=$scene$" >/dev/null; then
                     echo "$name GPU first frame verified" | tee -a "$out/gpu-evidence.txt"
-                    python3 design/verify_native_audio_crop.py "$out/$name.png" "$out/$name-bounds.log" "$scene" | tee "$out/$name-composited.log" || return 1
+                    # Software GLES presents the first native frame seconds after it is
+                    # submitted. Poll the real screen until native pixels are composited
+                    # (bounded); the pixel check itself is unchanged and never relaxed.
+                    local composed=0 composed_deadline=$((SECONDS+60))
+                    while :; do
+                      if python3 design/verify_native_audio_crop.py "$out/$name.png" "$out/$name-bounds.log" "$scene" > "$out/$name-composited.log" 2>&1; then composed=1; break; fi
+                      (( SECONDS < composed_deadline )) || break
+                      sleep 2
+                      require_device || return 1
+                      adb_call exec-out screencap -p > "$out/$name.png" || return 1
+                    done
+                    cat "$out/$name-composited.log"
+                    if [[ "$composed" != 1 ]]; then echo "::error::$name native pixels never composited on screen"; return 1; fi
                   else
                     echo "::error::$name GPU first frame not observed" | tee -a "$out/gpu-evidence.txt"
                     return 1
