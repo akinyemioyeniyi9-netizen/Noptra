@@ -38,7 +38,7 @@ private val blades=listOf(
 )
 private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),Color(0xFFFFBD73),Color(0xFFFFE1B2),Color(0xFFA9EEFF))
 
-@Composable internal fun PrismMark(modifier:Modifier=Modifier,elapsed:Float=2600f) {
+@Composable internal fun PrismMark(modifier:Modifier=Modifier,elapsed:Float=2600f,tiltX:Float=0f,tiltY:Float=0f) {
     Canvas(modifier) {
         val k=size.minDimension/100f
         val c=center
@@ -56,6 +56,20 @@ private val tints=listOf(Color(0xFFE2FAFF),Color(0xFF75DFFF),Color(0xFF449CCF),C
                     if(j==0)path.moveTo(v.x,v.y) else path.lineTo(v.x,v.y)
                 }
                 path.close()
+                // Portable extruded side faces use the same canonical front geometry.
+                val vertices=poly.map { p ->
+                    val x=(p.x-50)*s;val y=(p.y-50)*s
+                    pt(50+x*cos(a)-y*sin(a),50+x*sin(a)+y*cos(a))
+                }
+                val depth=3.8f+4f*(1-q)
+                val offset=Offset(depth*(.55f+tiltY/28f)*k,depth*(.70f-tiltX/28f)*k)
+                vertices.forEachIndexed { j,v ->
+                    val b=vertices[(j+1)%vertices.size]
+                    if(b.x<v.x){
+                        val side=Path().apply {moveTo(v.x,v.y);lineTo(b.x,b.y);lineTo(b.x+offset.x,b.y+offset.y);lineTo(v.x+offset.x,v.y+offset.y);close()}
+                        drawPath(side,Brush.linearGradient(listOf(tints[i].copy(alpha=q*.65f),Midnight.copy(alpha=q)),v,v+offset))
+                    }
+                }
                 drawPath(path,Brush.linearGradient(listOf(tints[i].copy(alpha=q),tints[i].copy(alpha=.65f*q)),pt(20f,8f),pt(80f,95f)))
                 drawPath(path,Color.White.copy(alpha=.20f*q),style=Stroke(.45f*k))
             }

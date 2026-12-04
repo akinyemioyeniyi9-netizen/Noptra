@@ -76,9 +76,12 @@ private class PrismTexture(context:Context,private val ready:(Boolean)->Unit):Te
     override fun onDetachedFromWindow(){cancel();viewer=null;super.onDetachedFromWindow()}
 }
 @Composable internal fun PrismGpu(modifier:Modifier=Modifier,elapsed:Float=2600f,tiltX:Float=0f,tiltY:Float=0f,enabled:Boolean=true) {
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val simulated=Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk",ignoreCase=true) || Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish")
+    val gpuAvailable=!simulated || ((context as? android.app.Activity)?.intent?.getBooleanExtra("skimeGPU",false)==true)
     Box(modifier){
         var ready by remember(enabled){mutableStateOf(false)}
-        if(!ready || !enabled)PrismMark(Modifier.fillMaxSize(),elapsed)
-        if(enabled) AndroidView(factory={ctx->PrismTexture(ctx){ready=it}},modifier=Modifier.fillMaxSize(),update={it.elapsed=elapsed;it.tiltX=tiltX;it.tiltY=tiltY})
+        if(!ready || !enabled || !gpuAvailable)PrismMark(Modifier.fillMaxSize(),elapsed,tiltX,tiltY)
+        if(enabled && gpuAvailable) AndroidView(factory={ctx->PrismTexture(ctx){ready=it}},modifier=Modifier.fillMaxSize(),update={it.elapsed=elapsed;it.tiltX=tiltX;it.tiltY=tiltY})
     }
 }

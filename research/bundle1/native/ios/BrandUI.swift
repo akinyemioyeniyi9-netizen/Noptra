@@ -15,8 +15,16 @@ let prismBlades:[[CGPoint]] = [
 ]
 private let bladeTints:[Color]=[Color(red:226.0/255,green:250.0/255,blue:255.0/255),Color(red:117.0/255,green:223.0/255,blue:255.0/255),Color(red:68.0/255,green:156.0/255,blue:207.0/255),Color(red:255.0/255,green:189.0/255,blue:115.0/255),Color(red:255.0/255,green:225.0/255,blue:178.0/255),Color(red:169.0/255,green:238.0/255,blue:255.0/255)]
 
+private func polyVertices(_ poly:[CGPoint],scale:CGFloat,angle:CGFloat,project:(CGFloat,CGFloat)->CGPoint)->[CGPoint] {
+    poly.map { p in
+        let x=(p.x-50)*scale,y=(p.y-50)*scale
+        return project(50+x*cos(angle)-y*sin(angle),50+x*sin(angle)+y*cos(angle))
+    }
+}
 struct PrismMark: View {
     var elapsed:Double=2600
+    var tiltX:Double=0
+    var tiltY:Double=0
     var body:some View {
         Canvas { c,s in
             let k=min(s.width,s.height)/100
@@ -36,6 +44,19 @@ struct PrismMark: View {
                     if j==0 {blade.move(to:v)} else {blade.addLine(to:v)}
                 }
                 blade.closeSubpath()
+                // Project the extruded rear face and visible side walls for the portable renderer.
+                let depth=CGFloat(3.8 + 4.0*(1-q))
+                let dx=depth*(0.55+CGFloat(tiltY/28)),dy=depth*(0.70-CGFloat(tiltX/28))
+                let vertices=polyVertices(prismBlades[idx],scale:scale,angle:angle,project:pt)
+                for j in vertices.indices {
+                    let a=vertices[j],b=vertices[(j+1)%vertices.count]
+                    let edge=b.x-a.x
+                    if edge<0 {
+                        var side=Path();side.move(to:a);side.addLine(to:b)
+                        side.addLine(to:CGPoint(x:b.x+dx*k,y:b.y+dy*k));side.addLine(to:CGPoint(x:a.x+dx*k,y:a.y+dy*k));side.closeSubpath()
+                        c.fill(side,with:.linearGradient(Gradient(colors:[bladeTints[idx].opacity(q*0.65),midnight.opacity(q)]),startPoint:a,endPoint:CGPoint(x:a.x+dx*k,y:a.y+dy*k)))
+                    }
+                }
                 c.fill(blade,with:.linearGradient(Gradient(colors:[bladeTints[idx].opacity(q),bladeTints[idx].opacity(0.65*q)]),startPoint:pt(20,8),endPoint:pt(80,95)))
                 c.stroke(blade,with:.color(.white.opacity(0.20*q)),lineWidth:0.45*k)
             }

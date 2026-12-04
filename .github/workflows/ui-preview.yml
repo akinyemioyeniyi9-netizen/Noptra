@@ -1,4 +1,4 @@
-name: Skime runtime visual evidence
+name: Skime runtime visual evidence (portable simulator)
 on:
   pull_request:
     branches: [main]
@@ -55,6 +55,7 @@ jobs:
           }
           cap() {
             local name="$1"; shift
+            echo "Capturing portable preview: $name"
             xcrun simctl terminate "$udid" "$id" || true
             sleep 2
             rm -f "$marker"
@@ -91,7 +92,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}
         with:
-          name: skime-ios-screens
+          name: skime-ios-portable-screens
           path: ${{ runner.temp }}/ios-screens
           if-no-files-found: error
   android-screens:
@@ -145,7 +146,16 @@ jobs:
           export ANDROID_SERIAL=emulator-5554
           nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader -memory 3072 > "$out/emulator.log" 2>&1 &
           emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          cleanup() {
+            rc=$?
+            if [ "$rc" != 0 ]; then
+              "$adb" logcat -d -t 1000 > "$out/adb.log" 2>&1 || true
+              "$adb" shell dumpsys activity activities > "$out/activity.log" 2>&1 || true
+              tail -100 "$out/adb.log" || true
+            fi
+            kill "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
           ready=0
           for i in $(seq 1 120); do
             if ! kill -0 "$emulator_pid" 2>/dev/null; then tail -100 "$out/emulator.log"; exit 1; fi
@@ -168,7 +178,7 @@ jobs:
           retry_adb install -r research/bundle1/native/android/build/outputs/apk/debug/*.apk
           id=com.optovox.research.probe
           act="$id/com.optovox.research.MainActivity"
-          cap() { local name="$1";shift;"$adb" shell am force-stop "$id";"$adb" shell am start -W -n "$act" "$@";sleep 5;"$adb" shell pidof "$id" >/dev/null;"$adb" shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -F "$id" >/dev/null;"$adb" exec-out screencap -p > "$out/$name.png"; test -s "$out/$name.png"; }
+          cap() { local name="$1";shift;echo "Capturing portable preview: $name";"$adb" shell am force-stop "$id";"$adb" shell am start -W -n "$act" "$@";sleep 5;"$adb" shell pidof "$id" >/dev/null;"$adb" shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -F "$id" >/dev/null;"$adb" exec-out screencap -p > "$out/$name.png"; test -s "$out/$name.png"; }
           "$adb" shell settings put global animator_duration_scale 1
           "$adb" shell cmd uimode night yes
           for ms in 600 1300 2300; do cap "launch-${ms}ms" --ei skimeFrame "$ms";done
@@ -189,6 +199,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}
         with:
-          name: skime-android-screens
+          name: skime-android-portable-screens
           path: ${{ runner.temp }}/android-screens
           if-no-files-found: error

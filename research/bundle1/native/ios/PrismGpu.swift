@@ -25,11 +25,18 @@ struct PrismGpu:View {
     var tiltY:Double=0
     var enabled=true
     @State private var ready=false
+    private var gpuAvailable:Bool {
+        #if targetEnvironment(simulator)
+        return ProcessInfo.processInfo.arguments.contains("-skimeGPU")
+        #else
+        return true
+        #endif
+    }
     var body:some View {
         ZStack {
-            if !ready || !enabled {PrismMark(elapsed:elapsed)}
+            if !ready || !enabled || !gpuAvailable {PrismMark(elapsed:elapsed,tiltX:tiltX,tiltY:tiltY)}
             #if SKIME_FILAMENT
-            if enabled {FilamentPrism(elapsed:elapsed,tiltX:tiltX,tiltY:tiltY,ready:{ready=true})}
+            if enabled && gpuAvailable {FilamentPrism(elapsed:elapsed,tiltX:tiltX,tiltY:tiltY,ready:{ready=true})}
             #endif
         }.onChange(of:enabled){_,_ in ready=false}
         .accessibilityHidden(true).allowsHitTesting(false)
