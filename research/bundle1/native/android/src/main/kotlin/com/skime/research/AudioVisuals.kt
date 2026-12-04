@@ -118,9 +118,14 @@ private fun sample(file:File,positionMs:Float):AudioLevels {
     LaunchedEffect(file,playing,reduced){if(playing&&!reduced)while(true){delay(50);motion.tick(.05f);elapsed+=.05f}}
     val scene=(p.visual.coerceIn(0,11)+if(p.rotateVisuals)(elapsed/30).toInt() else 0)%12
     val intensity=if(p.visualIntensity.isFinite())p.visualIntensity.coerceIn(0f,1f)else 0f
-    val power=LocalContext.current.getSystemService(android.content.Context.POWER_SERVICE) as PowerManager
+    val context=LocalContext.current
+    val power=context.getSystemService(android.content.Context.POWER_SERVICE) as PowerManager
+    val nativeOnlyAudit=BuildConfig.DEBUG&&generateSequence(context){(it as? android.content.ContextWrapper)?.baseContext?.takeIf{base->base!==it}}
+        .filterIsInstance<android.app.Activity>().firstOrNull()?.intent?.getBooleanExtra("skimeGPU",false)==true
     Box(modifier){
-    Canvas(Modifier.fillMaxSize()){
+    // The audit stage contains no coloured fallback or decorative overlay. Only
+    // the native renderer may contribute coloured pixels in this region.
+    if(!nativeOnlyAudit) Canvas(Modifier.fillMaxSize()){
         val hues=listOf(190f,150f,270f,210f,42f,180f,165f,25f,295f,225f,45f,245f)
         val hue=when(p.palette){1->190f;2->28f;3->275f;else->hues[scene]}
         val c=Offset(size.width*.5f,size.height*.5f);val r=min(size.width,size.height)*.43f

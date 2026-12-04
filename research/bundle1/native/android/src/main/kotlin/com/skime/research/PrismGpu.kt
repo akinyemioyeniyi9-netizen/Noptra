@@ -26,9 +26,7 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
     private var last=0L
     private var drawn=false
     private val audioScene=assetName.startsWith("audio_scene_")
-    private var compositeVerified=false
-    private var compositePending=false
-    private var lastCompositeCheck=0L
+    private var boundsReported=false
     private var keyLightUpdate:((Float)->Unit)?=null
     var elapsed=2600f
     var tiltX=0f
@@ -56,56 +54,25 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
                     }else m.camera.lookAt((sin(yaw.toDouble())*3.1),sin(pitch.toDouble())*3.1,3.1,0.0,0.0,0.0,0.0,1.0,0.0)
                     m.animator?.let { a -> if(a.animationCount>0){a.applyAnimation(0,elapsed.coerceIn(0f,2600f)/1000f);a.updateBoneMatrices()} }
                     if(m.render(time) && m.progress>=1f && !drawn){drawn=true;alpha=1f;ready(true)}
-                    if(drawn&&audioScene&&BuildConfig.DEBUG&&time-lastCompositeCheck>500_000_000L){
-                        lastCompositeCheck=time;verifyComposedFrame()
-                    }
+                    if(drawn&&audioScene&&BuildConfig.DEBUG&&!boundsReported)reportAuditBounds()
                 } catch(e:Exception) {alpha=0f;ready(false);android.util.Log.e("SkimeAudit","Filament frame failed",e);return}
             }
             schedule()
         }
     }
     init { alpha=if(audioScene)1f else 0f;isOpaque=audioScene;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-    // Debug acceptance checks the actual composed app window against the TextureView,
-    // not the renderer's submission flag. The isolated opaque stage has no controls on top.
-    private fun verifyComposedFrame(){
-        if(compositeVerified||compositePending||!isAvailable||width<48||height<48||alpha<.99f)return
+    // No GPU readbacks inside the emulator. The host checks the actual screen crop,
+    // with the fallback excluded on the explicit debug fixture route.
+    private fun reportAuditBounds(){
         val activity=generateSequence(context){(it as? android.content.ContextWrapper)?.baseContext?.takeIf{base->base!==it}}
             .filterIsInstance<android.app.Activity>().firstOrNull() ?: return
-        if(!activity.intent.getBooleanExtra("skimeGPU",false))return
+        if(!activity.intent.getBooleanExtra("skimeGPU",false)||!isAvailable||width<48||height<48||alpha<.99f)return
         val visible=android.graphics.Rect()
-        if(!getLocalVisibleRect(visible)||visible.width()<width||visible.height()<height)return
-        val texture=getBitmap(48,48) ?: return
-        val windowFrame=android.graphics.Bitmap.createBitmap(48,48,android.graphics.Bitmap.Config.ARGB_8888)
-        val location=IntArray(2);getLocationInWindow(location)
-        val rect=android.graphics.Rect(location[0],location[1],location[0]+width,location[1]+height)
-        compositePending=true
-        try{
-            android.view.PixelCopy.request(activity.window,rect,windowFrame,{result->
-                try{
-                    if(result==android.view.PixelCopy.SUCCESS&&isAttachedToWindow){
-                        val a=IntArray(48*48);val b=IntArray(48*48)
-                        texture.getPixels(a,0,48,0,0,48,48);windowFrame.getPixels(b,0,48,0,0,48,48)
-                        fun lit(c:Int):Boolean{
-                            val r=(c shr 16) and 255;val g=(c shr 8) and 255;val bl=c and 255
-                            return maxOf(r,g,bl)>45&&maxOf(r,g,bl)-minOf(r,g,bl)>12
-                        }
-                        var source=0;var overlap=0;var window=0;var error=0L
-                        for(i in a.indices){
-                            if(lit(a[i]))source++
-                            if(lit(b[i]))window++
-                            if(lit(a[i])&&lit(b[i]))overlap++
-                            if(lit(a[i])||lit(b[i]))for(shift in listOf(0,8,16))error+=kotlin.math.abs(((a[i] shr shift) and 255)-((b[i] shr shift) and 255))
-                        }
-                        val union=source+window-overlap
-                        if(source>=24&&window>=24&&overlap*100>=source*55&&union>0&&error.toDouble()/(union*3)<55){
-                            compositeVerified=true
-                            val scene=assetName.removePrefix("audio_scene_").removeSuffix(".glb")
-                            android.util.Log.i("SkimeAudit","SKIME_GPU_COMPOSITED scene="+scene+" source="+source+" window="+window+" overlap="+overlap)
-                        }
-                    }
-                }finally{texture.recycle();windowFrame.recycle();compositePending=false}
-            },android.os.Handler(android.os.Looper.getMainLooper()))
-        }catch(e:Exception){texture.recycle();windowFrame.recycle();compositePending=false;android.util.Log.w("SkimeAudit","Composited frame inspection unavailable",e)}
+        if(!getLocalVisibleRect(visible)||visible.width()!=width||visible.height()!=height)return
+        val location=IntArray(2);getLocationOnScreen(location)
+        val scene=assetName.removePrefix("audio_scene_").removeSuffix(".glb")
+        android.util.Log.i("SkimeAudit","SKIME_GPU_BOUNDS scene="+scene+" x="+location[0]+" y="+location[1]+" w="+width+" h="+height)
+        boundsReported=true
     }
     private fun schedule(){if(!scheduled && viewer!=null && isAttachedToWindow && windowVisibility==View.VISIBLE){scheduled=true;Choreographer.getInstance().postFrameCallback(callback)}}
     private fun cancel(){Choreographer.getInstance().removeFrameCallback(callback);scheduled=false}
@@ -136,7 +103,7 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
         catch(e:LinkageError){alpha=0f;ready(false)}
     }
     override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==View.VISIBLE)schedule() else cancel()}
-    override fun onDetachedFromWindow(){cancel();keyLightUpdate=null;viewer=null;drawn=false;compositeVerified=false;super.onDetachedFromWindow()}
+    override fun onDetachedFromWindow(){cancel();keyLightUpdate=null;viewer=null;drawn=false;boundsReported=false;super.onDetachedFromWindow()}
 }
 @Composable internal fun PrismGpu(modifier:Modifier=Modifier,elapsed:Float=2600f,tiltX:Float=0f,tiltY:Float=0f,enabled:Boolean=true) {
     val context=androidx.compose.ui.platform.LocalContext.current

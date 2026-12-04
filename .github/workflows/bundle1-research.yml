@@ -340,7 +340,7 @@ jobs:
             local attempt="$1" deadline
             local -a reset=()
             if [[ "$attempt" == 2 ]]; then reset=(-wipe-data); fi
-            nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader_indirect -memory 3072 "${reset[@]}" > "$out/emulator.log" 2>&1 </dev/null &
+            nohup "$sdk/emulator/emulator" -avd skime -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -accel on -gpu swiftshader -feature -Vulkan -memory 3072 "${reset[@]}" > "$out/emulator.log" 2>&1 </dev/null &
             emulator_pid=$!
             deadline=$((SECONDS+240))
             while (( SECONDS < deadline )); do
@@ -455,18 +455,18 @@ jobs:
                   return 1
                 fi
                 if [[ "$route" == audio-[0-9]* ]]; then
-                  local scene="${route##*-}" composite=0 composite_deadline=$((SECONDS+45))
-                  while (( SECONDS < composite_deadline )); do
+                  local scene="${route##*-}" bounds=0 bounds_deadline=$((SECONDS+45))
+                  while (( SECONDS < bounds_deadline )); do
                     require_device || return 1
-                    if adb_call logcat -d --pid="$pid" -s SkimeAudit:I | grep -E "SKIME_GPU_COMPOSITED scene=$scene " > "$out/$name-composited.log"; then composite=1;break;fi
+                    if adb_call logcat -d --pid="$pid" -s SkimeAudit:I | grep -E "SKIME_GPU_BOUNDS scene=$scene x=[0-9]+ y=[0-9]+ w=[0-9]+ h=[0-9]+$" > "$out/$name-bounds.log"; then bounds=1;break;fi
                     sleep 1
                   done
-                  if [[ "$composite" != 1 ]]; then
-                    echo "::error::Actual GPU texture was not verified in the composed window for $route"
+                  if [[ "$bounds" != 1 ]]; then
+                    echo "::error::Native viewport bounds not established for $route"
                     adb_call logcat -d --pid="$pid" -s SkimeAudit:V > "$out/$name-fixture.log" || true
                     return 1
                   fi
-                  cat "$out/$name-composited.log"
+                  cat "$out/$name-bounds.log"
                 fi
                 sleep 2;; esac
               require_device || return 1
@@ -484,6 +484,7 @@ jobs:
                   pid="$(adb_call shell pidof "$id" | tr -d '\r' | awk '{print $1}')"
                   if adb_call logcat -d --pid="$pid" -s SkimeAudit:I | grep -E "SKIME_GPU_FRAME scene=$scene$" >/dev/null; then
                     echo "$name GPU first frame verified" | tee -a "$out/gpu-evidence.txt"
+                    python3 design/verify_native_audio_crop.py "$out/$name.png" "$out/$name-bounds.log" "$scene" | tee "$out/$name-composited.log" || return 1
                   else
                     echo "::error::$name GPU first frame not observed" | tee -a "$out/gpu-evidence.txt"
                     return 1
