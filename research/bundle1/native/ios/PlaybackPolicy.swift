@@ -91,3 +91,28 @@ enum AudioEqualizerPolicy{
     }
     static func headroom(_ values:[Double])->Double{ -gains(values).reduce(0){$0+max(0,$1)} }
 }
+
+// Smoothed sample-envelope motion. A bass rise is an onset estimate, not a certified beat clock.
+struct ReactiveAudioMotion:Equatable{
+    private(set) var bass=0.0,mid=0.0,high=0.0,amplitude=0.0,pulse=0.0,angle=0.0
+    private var targets=[0.0,0.0,0.0,0.0]
+    private var onset=0.0
+    static func bounded(_ value:Double)->Double{value.isFinite ? min(1,max(0,value)):0}
+    mutating func ingest(bass:Double,mid:Double,high:Double,amplitude:Double){
+        let b=Self.bounded(bass)
+        onset=max(onset,Self.bounded((b-targets[0]-0.06)*4))
+        targets=[b,Self.bounded(mid),Self.bounded(high),Self.bounded(amplitude)]
+    }
+    mutating func tick(_ seconds:Double){
+        let dt=seconds.isFinite ? min(0.15,max(0,seconds)):0
+        let factor=1-exp(-dt*4)
+        bass+=(targets[0]-bass)*factor;mid+=(targets[1]-mid)*factor
+        high+=(targets[2]-high)*factor;amplitude+=(targets[3]-amplitude)*factor
+        onset*=exp(-dt*3.4)
+        pulse+=(onset-pulse)*factor
+        angle=(angle+dt*(0.12+0.30*mid)).truncatingRemainder(dividingBy:2*Double.pi)
+    }
+    var energy:Double{Self.bounded(0.35*amplitude+0.45*bass+0.20*pulse)}
+    var lift:Double{Self.bounded(mid)}
+    var spark:Double{Self.bounded(0.65*high+0.35*pulse)}
+}

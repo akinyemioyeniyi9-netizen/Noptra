@@ -48,13 +48,24 @@ private struct FilamentAudioScene:UIViewRepresentable {
     let scene:Int
     let angle:Double
     let energy:Double
+    let lift:Double
+    let spark:Double
     func makeUIView(context:Context)->PrismFilamentSurface{
         let view=PrismFilamentSurface(frame:.zero)
         view.audioSceneName="audio_scene_\(scene)"
+        #if targetEnvironment(simulator)
+        view.onFirstFrame={
+            print("SKIME_GPU_FRAME scene=\(scene)")
+            if PreviewRoute.fixture=="audio-\(scene)"{
+                let url=FileManager.default.temporaryDirectory.appendingPathComponent("skime-gpu-frame-\(scene)")
+                try? Data("rendered".utf8).write(to:url,options:.atomic)
+            }
+        }
+        #endif
         return view
     }
     func updateUIView(_ view:PrismFilamentSurface,context:Context){
-        view.setAudioPose(angle:angle,energy:energy)
+        view.setAudioPose(angle:angle,energy:energy,lift:lift,spark:spark)
     }
     static func dismantleUIView(_ view:PrismFilamentSurface,coordinator:()){
         view.onFirstFrame=nil;view.stopRendering()
@@ -65,14 +76,16 @@ struct AudioGpuScene:View{
     let scene:Int
     let angle:Double
     let energy:Double
+    let lift:Double
+    let spark:Double
     var body:some View{
         #if SKIME_FILAMENT
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-skimeGPU"){
-            FilamentAudioScene(scene:scene,angle:angle,energy:energy).id(scene).allowsHitTesting(false).accessibilityHidden(true)
+            FilamentAudioScene(scene:scene,angle:angle,energy:energy,lift:lift,spark:spark).id(scene).allowsHitTesting(false).accessibilityHidden(true)
         }
         #else
-        FilamentAudioScene(scene:scene,angle:angle,energy:energy).id(scene).allowsHitTesting(false).accessibilityHidden(true)
+        FilamentAudioScene(scene:scene,angle:angle,energy:energy,lift:lift,spark:spark).id(scene).allowsHitTesting(false).accessibilityHidden(true)
         #endif
         #else
         EmptyView()

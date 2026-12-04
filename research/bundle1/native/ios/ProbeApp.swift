@@ -9,13 +9,24 @@ private let optical = glacial
     var body: some Scene { WindowGroup { RootView() } }
 }
 
-private enum PreviewRoute {
+enum PreviewRoute {
     static func markReady(_ route:String) {
         #if targetEnvironment(simulator)
         let marker = FileManager.default.temporaryDirectory.appendingPathComponent("skime-ui-ready")
         let pid = ProcessInfo.processInfo.processIdentifier
         try? Data("\(pid):\(route)".utf8).write(to:marker,options:.atomic)
         #endif
+    }
+    static var fixture:String?{
+        #if targetEnvironment(simulator)
+        let args=ProcessInfo.processInfo.arguments
+        if let n=args.firstIndex(of:"-skimeFixture"),n+1<args.count{
+            let value=args[n+1]
+            let routes=["library","image","video","pdf","audio-eq","transition-crossfade","transition-dissolve","transition-slide","transition-zoom","transition-3d"]+(0..<12).map{"audio-\($0)"}
+            if routes.contains(value){return value}
+        }
+        #endif
+        return nil
     }
     static var tab: Int? {
         #if targetEnvironment(simulator)
@@ -33,6 +44,7 @@ private enum PreviewRoute {
 struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var textSize
     @StateObject private var lab = OpticalLab()
     @StateObject private var library = StudioLibrary()
     @State private var checks = false
@@ -58,38 +70,134 @@ struct RootView: View {
                     }.padding(.horizontal,18).padding(.vertical,10).background(scheme == .dark ? midnight : Color.white)
                     Divider()
                     Group {
-                        if tab==0 {ProjectorScreen(library:library).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled {PreviewRoute.markReady("tab-0")}}}
-                        else if tab==1 {StudioLibraryScreen(library:library,open:{tab=0}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled {PreviewRoute.markReady("tab-1")}}}
+                        if tab==0 {ProjectorScreen(library:library).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled && PreviewRoute.fixture==nil {PreviewRoute.markReady("tab-0")}}}
+                        else if tab==1 {StudioLibraryScreen(library:library,open:{tab=0}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled && PreviewRoute.fixture==nil {PreviewRoute.markReady("tab-1")}}}
                         else if checks {LabView(lab:lab)}
                         else if notes {RecordsView(lab:lab)}
-                        else {AboutView(library:library,openChecks:{checks=true},openNotes:{notes=true}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled {PreviewRoute.markReady("tab-2")}}}
+                        else {AboutView(library:library,openChecks:{checks=true},openNotes:{notes=true}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled && PreviewRoute.fixture==nil {PreviewRoute.markReady("tab-2")}}}
                     }.frame(maxWidth:.infinity,maxHeight:.infinity)
                     if lab.engaged {
                         Button {lab.stop("Manual stop")} label:{Label("STOP LIGHT",systemImage:"stop.fill").font(.headline).frame(maxWidth:.infinity,minHeight:48)}.buttonStyle(.borderedProminent).tint(.red).padding(8)
                     }
                     Divider()
-                    HStack(spacing:0) {
-                        ForEach(0..<3){n in
-                            Button {
-                                if tab != n {lab.stop("Left device checks")}
-                                checks=false;notes=false;tab=n
-                            } label:{
-                                VStack(spacing:4){
-                                    Image(systemName:["play.rectangle","photo.on.rectangle","gearshape"][n]).font(.title3)
-                                    Text(["Projector","Library","Settings"][n]).font(.caption).lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal,4)
-                                }.frame(maxWidth:.infinity,minHeight:52).foregroundStyle(tab==n ? (scheme == .dark ? glacial : Color(red:0,green:0.39,blue:0.54)) : Color.primary)
-                            }.buttonStyle(.plain).accessibilityAddTraits(tab==n ? .isSelected : [])
-                        }
-                    }.padding(.horizontal,8).padding(.vertical,6).background(scheme == .dark ? midnight : Color.white)
+                    navigationBar
                 }.background(scheme == .dark ? midnight : Color(red:243.0/255,green:247.0/255,blue:252.0/255))
 
             }
         }
-        .onChange(of:phase) { _, new in if new != .active { stopLaunchSound(); lab.stop("Application inactive") } }
+        .task(id:PreviewRoute.fixture){
+            #if targetEnvironment(simulator)
+            if let route=PreviewRoute.fixture{await prepareAuditFixture(route)}
+            #endif
+        }
+        .onChange(of:phase) { _, new in if new != .active { stopLaunchSound(); library.endPresentation();lab.stop("Application inactive") } }
         .onChange(of:reduced) { _, value in if value { stopLaunchSound() } }
         .onChange(of:tab) { _, _ in lab.stop("Left laboratory") }
         .onReceive(NotificationCenter.default.publisher(for:ProcessInfo.thermalStateDidChangeNotification)) { _ in lab.checkSafety() }
         .onReceive(Timer.publish(every:0.25,on:.main,in:.common).autoconnect()) { _ in lab.checkSafety() }
+    }
+    #if targetEnvironment(simulator)
+    @MainActor private func prepareAuditFixture(_ route:String) async{
+        let names=["audit-image-a.png","audit-audio.wav","audit-document.pdf","audit-image-b.png","audit-video.mp4"]
+        let expected=["audit-image-a.png","audit-image-b.png","audit-audio.wav","audit-document.pdf","audit-video.mp4"]
+        do{
+            if library.items.isEmpty{
+                let folder=FileManager.default.temporaryDirectory.appendingPathComponent("skime-audit-fixtures")
+                for name in names{try library.addFile(folder.appendingPathComponent(name))}
+                guard library.items.map(\.name)==expected else{throw StudioError.unsupported}
+                let first=library.items[0],second=library.items[1]
+                library.move(second,-1)
+                guard library.items.first?.id==second.id else{throw StudioError.unsupported}
+                library.move(second,1)
+                library.select(library.items[2])
+                library.cancelSelection()
+                guard library.selected?.id==first.id,library.items.map(\.name)==expected else{throw StudioError.unsupported}
+            }
+            guard library.items.map(\.name)==expected else{throw StudioError.unsupported}
+            if route=="library"{PreviewRoute.markReady("fixture-"+route);return}
+            let targetName=route=="video" ? names[4]:route=="pdf" ? names[2]:route.hasPrefix("audio-") ? names[1]:names[0]
+            guard let target=library.items.first(where:{$0.name==targetName}) else{throw StudioError.unsupported}
+            var settings=PlaybackPreferences()
+            if route.hasPrefix("audio-"){
+                settings.visual=Int(route.dropFirst(6)) ?? 0
+                settings.autoHide=false;settings.equalizer=[3,-2,2]
+            }
+            if route.hasPrefix("transition-"){
+                let styles=["crossfade":"Crossfade","dissolve":"Dissolve","slide":"Slide","zoom":"Zoom","3d":"3D"]
+                settings.transition=styles[String(route.dropFirst(11))] ?? "Crossfade"
+                settings.automatic=true;settings.duration=1
+                library.save(settings,kind:.photo)
+                if let next=library.items.first(where:{$0.name==names[3]}){library.save(settings,kind:.photo,item:next)}
+            }
+            library.save(settings,kind:target.kind,item:target)
+            library.select(target);library.previewOnly()
+            for _ in 0..<200{
+                if Task.isCancelled{return}
+                if library.isPreviewed(target){break}
+                try await Task.sleep(for:.milliseconds(100))
+            }
+            guard library.selected?.id==target.id,library.isPreviewed(target) else{throw StudioError.unsupported}
+            if route=="video" || (route.hasPrefix("audio-") && route != "audio-eq"){
+                library.playing=true
+                for _ in 0..<150{
+                    if Task.isCancelled{return}
+                    if library.auditPlaybackAdvanced && (route=="video" || library.auditAudioSignal){break}
+                    try await Task.sleep(for:.milliseconds(100))
+                }
+                guard library.auditPlaybackAdvanced,route=="video" || library.auditAudioSignal else{throw StudioError.unsupported}
+            }
+            if route.hasPrefix("transition-"){
+                library.playing=true
+                guard let next=library.items.first(where:{$0.name==names[3]}) else{throw StudioError.unsupported}
+                for _ in 0..<150{
+                    if Task.isCancelled{return}
+                    if library.selected?.id==next.id,library.isPreviewed(next),!library.automaticPreparing{break}
+                    try await Task.sleep(for:.milliseconds(100))
+                }
+                guard library.selected?.id==next.id,library.isPreviewed(next),!library.automaticPreparing else{throw StudioError.unsupported}
+                library.playing=false
+            }
+            PreviewRoute.markReady("fixture-"+route)
+        }catch{
+            library.message="Audit fixture failed: "+error.localizedDescription
+            print("SKIME_AUDIT_FAILURE "+route+" "+error.localizedDescription)
+        }
+    }
+    #endif
+    private let tabNames=["Projector","Library","Settings"]
+    private let tabIcons=["play.rectangle","photo.on.rectangle","gearshape"]
+    private func chooseTab(_ n:Int){
+        if tab != n{lab.stop("Left device checks");library.endPresentation()}
+        checks=false;notes=false;tab=n
+    }
+    @ViewBuilder private var navigationBar:some View{
+        if textSize.isAccessibilitySize{
+            Menu{
+                ForEach(0..<3){n in Button{chooseTab(n)}label:{Label(tabNames[n],systemImage:tab==n ? "checkmark.circle.fill":tabIcons[n])}}
+            }label:{
+                HStack(spacing:12){
+                    Image(systemName:tabIcons[tab]).accessibilityHidden(true)
+                    Text(tabNames[tab]).font(.body.weight(.semibold)).fixedSize(horizontal:false,vertical:true)
+                    Spacer(minLength:8)
+                    Image(systemName:"chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
+                }.frame(maxWidth:.infinity,minHeight:52).padding(.horizontal,16)
+                .foregroundStyle(scheme == .dark ? glacial:Color(red:0,green:100.0/255,blue:138.0/255))
+            }.accessibilityLabel("Navigation, current tab \(tabNames[tab])")
+            .accessibilityHint("Choose Projector, Library or Settings")
+            .padding(.vertical,6).background(scheme == .dark ? midnight:Color.white)
+        }else{
+            HStack(spacing:0){
+                ForEach(0..<3){n in
+                    Button{chooseTab(n)}label:{
+                        VStack(spacing:4){
+                            Image(systemName:tabIcons[n]).font(.title3).accessibilityHidden(true)
+                            Text(tabNames[n]).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                        }.frame(maxWidth:.infinity,minHeight:52)
+                            .foregroundStyle(tab==n ? (scheme == .dark ? glacial:Color(red:0,green:100.0/255,blue:138.0/255)):Color.primary)
+                    }.buttonStyle(.plain).accessibilityLabel(tabNames[n]).accessibilityAddTraits(tab==n ? .isSelected:[])
+                }
+            }.padding(.horizontal,8).padding(.vertical,6).background(scheme == .dark ? midnight:Color.white)
+        }
     }
     private func startLaunchSound() {
         guard !soundAttempted else { return }

@@ -25,11 +25,14 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
     private var scheduled=false
     private var last=0L
     private var drawn=false
+    private var keyLightUpdate:((Float)->Unit)?=null
     var elapsed=2600f
     var tiltX=0f
     var tiltY=0f
     var audioAngle=0f
     var audioEnergy=0f
+    var audioLift=0f
+    var audioSpark=0f
     private val callback=object:Choreographer.FrameCallback {
         override fun doFrame(time:Long) {
             scheduled=false
@@ -43,7 +46,8 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
                 try {
                     if(assetName.startsWith("audio_scene_")){
                         val angle=audioAngle.toDouble();val d=4.5-.45*audioEnergy.coerceIn(0f,1f)
-                        m.camera.lookAt(sin(angle)*d,sin(angle*.5)*.65,kotlin.math.cos(angle)*d,0.0,0.0,0.0,0.0,1.0,0.0)
+                        m.camera.lookAt(sin(angle)*d,sin(angle*.5)*.65+.40*audioLift.coerceIn(0f,1f),kotlin.math.cos(angle)*d,0.0,0.0,0.0,0.0,1.0,0.0)
+                        keyLightUpdate?.invoke(100000f+18000f*audioSpark.coerceIn(0f,1f))
                     }else m.camera.lookAt((sin(yaw.toDouble())*3.1),sin(pitch.toDouble())*3.1,3.1,0.0,0.0,0.0,0.0,1.0,0.0)
                     m.animator?.let { a -> if(a.animationCount>0){a.applyAnimation(0,elapsed.coerceIn(0f,2600f)/1000f);a.updateBoneMatrices()} }
                     if(m.render(time) && m.progress>=1f && !drawn){drawn=true;alpha=1f;ready(true)}
@@ -72,6 +76,7 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
             val li=lm.getInstance(m.light)
             lm.setDirection(li,-.36f,-.48f,-.8f)
             lm.setIntensity(li,110000f)
+            keyLightUpdate={intensity->lm.setIntensity(li,intensity)}
             val bytes=context.assets.open(assetName).use{it.readBytes()}
             val buffer=ByteBuffer.allocateDirect(bytes.size).apply{put(bytes);rewind()}
             m.loadModelGlb(buffer)
@@ -81,7 +86,7 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
         catch(e:LinkageError){alpha=0f;ready(false)}
     }
     override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==View.VISIBLE)schedule() else cancel()}
-    override fun onDetachedFromWindow(){cancel();viewer=null;super.onDetachedFromWindow()}
+    override fun onDetachedFromWindow(){cancel();keyLightUpdate=null;viewer=null;super.onDetachedFromWindow()}
 }
 @Composable internal fun PrismGpu(modifier:Modifier=Modifier,elapsed:Float=2600f,tiltX:Float=0f,tiltY:Float=0f,enabled:Boolean=true) {
     val context=androidx.compose.ui.platform.LocalContext.current
@@ -94,11 +99,11 @@ private class PrismTexture(context:Context,private val assetName:String="prism.g
     }
 }
 
-@Composable internal fun AudioGpuScene(scene:Int,angle:Float,energy:Float,modifier:Modifier=Modifier){
+@Composable internal fun AudioGpuScene(scene:Int,angle:Float,energy:Float,lift:Float,spark:Float,modifier:Modifier=Modifier){
     val context=androidx.compose.ui.platform.LocalContext.current
     val simulated=Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk",ignoreCase=true) || Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish")
     val available=!simulated || ((context as? android.app.Activity)?.intent?.getBooleanExtra("skimeGPU",false)==true)
     if(available)key(scene){
-        AndroidView(factory={ctx->PrismTexture(ctx,"audio_scene_"+scene+".glb"){}},modifier=modifier,update={it.audioAngle=angle;it.audioEnergy=energy})
+        AndroidView(factory={ctx->PrismTexture(ctx,"audio_scene_"+scene+".glb"){ready->if(BuildConfig.DEBUG&&ready)android.util.Log.i("SkimeAudit","SKIME_GPU_FRAME scene="+scene)}},modifier=modifier,update={it.audioAngle=angle;it.audioEnergy=energy;it.audioLift=lift;it.audioSpark=spark})
     }
 }

@@ -67,3 +67,33 @@ internal object AudioEqualizerPolicy{
     fun gains(values:List<Float>)=(0..2).map{index->values.getOrNull(index)?.takeIf{it.isFinite()}?.coerceIn(-12f,6f) ?: 0f}
     fun headroom(values:List<Float>)=-gains(values).map{it.coerceAtLeast(0f)}.sum()
 }
+
+// Smoothed sample-envelope motion; bass rise estimates an onset, not an exact tempo.
+internal class ReactiveAudioMotion{
+    var bass=0f;private set
+    var mid=0f;private set
+    var high=0f;private set
+    var amplitude=0f;private set
+    var pulse=0f;private set
+    var angle=0f;private set
+    private var targets=listOf(0f,0f,0f,0f)
+    private var onset=0f
+    private fun bounded(value:Float)=if(value.isFinite())value.coerceIn(0f,1f) else 0f
+    fun ingest(bass:Float,mid:Float,high:Float,amplitude:Float){
+        val b=bounded(bass)
+        onset=maxOf(onset,bounded((b-targets[0]-.06f)*4f))
+        targets=listOf(b,bounded(mid),bounded(high),bounded(amplitude))
+    }
+    fun tick(seconds:Float){
+        val dt=if(seconds.isFinite())seconds.coerceIn(0f,.15f)else 0f
+        val factor=1f-kotlin.math.exp(-dt*4f)
+        bass+=(targets[0]-bass)*factor;mid+=(targets[1]-mid)*factor
+        high+=(targets[2]-high)*factor;amplitude+=(targets[3]-amplitude)*factor
+        onset*=kotlin.math.exp(-dt*3.4f)
+        pulse+=(onset-pulse)*factor
+        angle=(angle+dt*(.12f+.30f*mid))%(2f*kotlin.math.PI.toFloat())
+    }
+    val energy get()=bounded(.35f*amplitude+.45f*bass+.20f*pulse)
+    val lift get()=bounded(mid)
+    val spark get()=bounded(.65f*high+.35f*pulse)
+}

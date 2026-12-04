@@ -35,6 +35,16 @@ private val Optical=Glacial
 private val LightColors=lightColorScheme(primary=Color(0xFF00648A),background=Color(0xFFF3F7FC),surface=Color.White,onSurface=Color(0xFF102139),onBackground=Color(0xFF102139))
 private val DarkColors=darkColorScheme(primary=Optical,background=Graphite,surface=Color(0xFF142135),onSurface=Color(0xFFF3F7FF),onBackground=Color(0xFFF3F7FF),onPrimary=Graphite)
 
+internal fun auditFixtureRoute(context:android.content.Context):String?{
+    if(!BuildConfig.DEBUG)return null
+    val emulator=android.os.Build.FINGERPRINT.contains("generic")||android.os.Build.HARDWARE.contains("ranchu")||android.os.Build.HARDWARE.contains("goldfish")
+    if(!emulator)return null
+    var host=context
+    while(host is android.content.ContextWrapper && host !is android.app.Activity){host=host.baseContext}
+    val value=(host as? android.app.Activity)?.intent?.getStringExtra("skimeFixture") ?: return null
+    val routes=listOf("library","image","video","pdf","audio-eq","transition-crossfade","transition-dissolve","transition-slide","transition-zoom","transition-3d")+(0 until 12).map{"audio-"+it}
+    return value.takeIf{it in routes}
+}
 class MainActivity : ComponentActivity() {
     private lateinit var lab: OpticalLab
     private lateinit var library: StudioLibrary
@@ -82,6 +92,9 @@ class MainActivity : ComponentActivity() {
     var tab by remember { mutableIntStateOf(previewTab ?: 0) }
     var checks by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf(false) }
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val auditRoute=auditFixtureRoute(context)
+    LaunchedEffect(auditRoute){if(auditRoute!=null)library.prepareAuditFixture(auditRoute)}
     SideEffect { onIntroChange(intro) }
     if(intro) {
         DisposableEffect(Unit) { if(previewFrame==null && previewTab==null) startSound(); onDispose { stopSound() } }
@@ -96,9 +109,21 @@ class MainActivity : ComponentActivity() {
             }
         },bottomBar={Column{
             if(lab.engaged)Button(onClick={lab.stop("Manual stop")},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error),modifier=Modifier.fillMaxWidth().padding(8.dp).heightIn(min=48.dp)){Text("STOP LIGHT")}
-            NavigationBar(containerColor=MaterialTheme.colorScheme.surface){
-                listOf("Projector","Library","Settings").forEachIndexed{index,name->
-                    NavigationBarItem(selected=tab==index,onClick={lab.stop("Left device checks");checks=false;notes=false;tab=index},icon={PrismNavIcon(index)},label={Text(name,maxLines=1)})
+            val names=listOf("Projector","Library","Settings")
+            val choose:(Int)->Unit={index->lab.stop("Left device checks");if(tab!=index)library.endPresentation();checks=false;notes=false;tab=index}
+            if(LocalDensity.current.fontScale>=1.6f){
+                var menu by remember{mutableStateOf(false)}
+                Surface(color=MaterialTheme.colorScheme.surface){
+                    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=12.dp,vertical=4.dp)){
+                        TextButton(onClick={menu=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription="Navigation, current tab "+names[tab]}){
+                            PrismNavIcon(tab);Spacer(Modifier.width(12.dp));Text(names[tab],Modifier.weight(1f));Text("⌃")
+                        }
+                        DropdownMenu(expanded=menu,onDismissRequest={menu=false}){names.forEachIndexed{index,name->DropdownMenuItem(text={Text(name)},onClick={menu=false;choose(index)})}}
+                    }
+                }
+            }else NavigationBar(containerColor=MaterialTheme.colorScheme.surface){
+                names.forEachIndexed{index,name->
+                    NavigationBarItem(selected=tab==index,onClick={choose(index)},icon={PrismNavIcon(index)},label={Text(name,maxLines=1)})
                 }
             }
         }}){padding->

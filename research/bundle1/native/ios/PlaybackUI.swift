@@ -12,7 +12,7 @@ struct PlaybackTransport:View{
     var body:some View{
         HStack(spacing:24){
             Button{library.advance(-1)}label:{Image(systemName:"backward.end.fill").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Previous file")
-            if toggle{Button{library.playing.toggle()}label:{Image(systemName:library.playing ? "pause.fill":"play.fill").font(.title2).frame(width:56,height:56).background(.primary.opacity(0.1),in:Circle())}.accessibilityLabel(library.playing ? "Pause":"Play").disabled(library.automaticPreparing || !ready)}
+            if toggle{Button{library.playing.toggle()}label:{Image(systemName:library.playing ? "pause.fill":"play.fill").font(.title2).frame(width:56,height:56).background(.primary.opacity(0.1),in:Circle())}.accessibilityLabel(library.playing ? "Pause":"Play").disabled(library.automaticPreparing || library.pendingNext != nil || !ready)}
             Button{library.advance(1)}label:{Image(systemName:"forward.end.fill").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Next file")
         }.buttonStyle(.plain).frame(maxWidth:.infinity)
     }
@@ -21,16 +21,17 @@ struct PlaybackPreferencesSheet:View{
     @ObservedObject var library:StudioLibrary
     let kind:MediaKind
     var item:StudioItem?
+    var equalizerOnly:Bool
     @State var value:PlaybackPreferences
     @Environment(\.dismiss) private var dismiss
-    init(library:StudioLibrary,kind:MediaKind,item:StudioItem?=nil){
-        self.library=library;self.kind=kind;self.item=item
+    init(library:StudioLibrary,kind:MediaKind,item:StudioItem?=nil,equalizerOnly:Bool=false){
+        self.library=library;self.kind=kind;self.item=item;self.equalizerOnly=equalizerOnly
         _value=State(initialValue:item.map{library.preferences($0)} ?? library.global(kind))
     }
     var body:some View{
         NavigationStack{
             Form{
-                Section("Advancement"){
+                if !equalizerOnly{Section("Advancement"){
                     Toggle("Automatic advancement",isOn:$value.automatic)
                     if value.automatic && (kind == .photo || kind == .document){
                         HStack{Text("Duration (seconds)");TextField("Seconds",value:$value.duration,format:.number).keyboardType(.decimalPad).multilineTextAlignment(.trailing)}
@@ -45,6 +46,7 @@ struct PlaybackPreferencesSheet:View{
                 if kind == .video || kind == .audio{
                     Section("Playback"){Picker("Speed",selection:$value.speed){ForEach([0.5,0.75,1.0,1.25,1.5,2.0],id:\.self){Text("\($0.formatted())×").tag($0)}}}
                 }
+                }
                 if kind == .audio{
                     Section("Equaliser"){
                         ForEach(0..<3,id:\.self){band in
@@ -56,16 +58,16 @@ struct PlaybackPreferencesSheet:View{
                         Button("Flat"){value.equalizer=[0,0,0]}
                         Text("Applied to supported local audio files. Boosts reserve output headroom.").font(.caption).foregroundStyle(.secondary)
                     }
-                    Section("Visuals"){
+                    if !equalizerOnly{Section("Visuals"){
                         Picker("Environment",selection:$value.visual){ForEach(PlaybackPolicy.visualNames.indices,id:\.self){Text(PlaybackPolicy.visualNames[$0]).tag($0)}}
                         Toggle("Rotate visuals automatically",isOn:$value.rotateVisuals)
                         Slider(value:$value.visualIntensity,in:0...1){Text("Intensity")}
                         Picker("Palette",selection:$value.palette){Text("Original").tag(0);Text("Glacier").tag(1);Text("Ember").tag(2);Text("Violet").tag(3)}
                         Toggle("Auto-hide controls",isOn:$value.autoHide)
-                    }
+                    }}
                 }
-                if let item=item{Button("Restore global defaults"){library.reset(item);value=library.global(kind);dismiss()}}
-            }.navigationTitle(kind == .photo ? "Image playback":kind.rawValue.capitalized+" playback")
+                if let item=item,!equalizerOnly{Button("Restore global defaults"){library.reset(item);value=library.global(kind);dismiss()}}
+            }.navigationTitle(equalizerOnly ? "Equaliser":kind == .photo ? "Image playback":kind.rawValue.capitalized+" playback")
             .toolbar{ToolbarItem(placement:.confirmationAction){Button("Done"){value.duration=PlaybackPolicy.duration(value.duration);library.save(value,kind:kind,item:item);dismiss()}}}
         }
     }
@@ -92,15 +94,15 @@ struct NextPresentationChoice:View{
                 Text("Preview this content?").font(.headline)
                 Text(item.name).font(.subheadline)
                 HStack(spacing:12){
-                    Button{library.previewOnly()}label:{Label("Preview",systemImage:"eye").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(.borderedProminent)
+                    Button{library.previewOnly()}label:{Label("Preview",systemImage:"eye").frame(maxWidth:.infinity,minHeight:44)}.buttonStyle(StudioPrimaryButtonStyle())
                     Button("Cancel"){library.cancelSelection()}.frame(minWidth:44,minHeight:44).buttonStyle(.bordered)
                 }
             }else if let item=library.selected,library.confirmedNext?.id != item.id{
                 Button{library.confirmNext()}label:{Label("Present next",systemImage:"arrow.right.circle").frame(maxWidth:.infinity,minHeight:44)}
-                    .buttonStyle(.borderedProminent).disabled(!library.isPreviewed(item))
+                    .buttonStyle(StudioPrimaryButtonStyle()).disabled(!library.isPreviewed(item))
                 if !library.isPreviewed(item){Text("Preview must be available before presentation.").font(.caption).foregroundStyle(.secondary)}
             }
-            if let item=library.confirmedNext{
+            if library.pendingNext==nil,let item=library.confirmedNext{
                 HStack{
                     Label("Next: \(item.name)",systemImage:"checkmark.circle.fill").font(.subheadline).fixedSize(horizontal:false,vertical:true)
                     Spacer(minLength:4)
@@ -206,6 +208,9 @@ struct StudioEntrance:ViewModifier{
             .clipped()
             .task(id:identity+"-"+String(reduced)){
                 guard !reduced,style != "None" else{progress=1;return}
+                #if targetEnvironment(simulator)
+                if PreviewRoute.fixture?.hasPrefix("transition-")==true,outgoing != nil{progress=0.5;return}
+                #endif
                 progress=0
                 for step in 1...20{
                     do{try await Task.sleep(for:.milliseconds(16))}catch{return}
@@ -368,6 +373,7 @@ struct NativeMediaPresentation:View{
     @State private var muted=false
     @State private var ready=false
     @State private var preferences=false
+    @State private var equalizerOnly=false
     @State private var controls=true
     @State private var playbackFailed=false
     @State private var levels=AudioSpectrum.silent
@@ -381,6 +387,10 @@ struct NativeMediaPresentation:View{
     init(library:StudioLibrary,item:StudioItem,url:URL,fullScreen:Bool=false){
         self.library=library;self.item=item;self.url=url;self.fullScreen=fullScreen
         _player=State(initialValue:AVPlayer(url:url))
+        #if targetEnvironment(simulator)
+        _preferences=State(initialValue:PreviewRoute.fixture=="audio-eq")
+        _equalizerOnly=State(initialValue:PreviewRoute.fixture=="audio-eq")
+        #endif
     }
     private func seek(_ value:Double){
         position=min(length,max(0,value))
@@ -409,7 +419,7 @@ struct NativeMediaPresentation:View{
             HStack{
                 if let artwork=artwork,isAudio{Image(uiImage:artwork).resizable().scaledToFill().frame(width:40,height:40).clipShape(RoundedRectangle(cornerRadius:7)).accessibilityHidden(true)}
                 VStack(alignment:.leading){Text(mediaTitle.isEmpty ? item.name:mediaTitle).font(.headline).lineLimit(2);if !artist.isEmpty{Text(artist).font(.caption).lineLimit(1)}}
-                Spacer();Button{preferences=true}label:{Image(systemName:isAudio ? "sparkles":"slider.horizontal.3").frame(width:44,height:44)}.accessibilityLabel(isAudio ? "Audio and visual preferences":"Video playback preferences")}
+                Spacer();Button{equalizerOnly=false;preferences=true}label:{Image(systemName:isAudio ? "sparkles":"slider.horizontal.3").frame(width:44,height:44)}.accessibilityLabel(isAudio ? "Audio and visual preferences":"Video playback preferences")}
             Slider(value:Binding(get:{position},set:{seek($0)}),in:0...max(1,length)).disabled(length<=0).accessibilityLabel("Playback position")
             HStack{Text(time(position));Spacer();Text(time(length))}.font(.caption.monospacedDigit())
             PlaybackTransport(library:library,item:item,ready:ready)
@@ -420,7 +430,7 @@ struct NativeMediaPresentation:View{
                 Button{seek(position+10)}label:{Image(systemName:"goforward.10").frame(minWidth:44,minHeight:44)}.accessibilityLabel("Forward ten seconds")
             }
             if isAudio{
-                Text(audioSetup && eqAudio == nil ? "Equaliser unavailable for this file":"Three-band equaliser").font(.caption).foregroundStyle(.secondary)
+                Button{equalizerOnly=true;preferences=true}label:{Label(audioSetup && eqAudio == nil ? "Equaliser unavailable for this file":"Equaliser",systemImage:"slider.vertical.3").frame(minHeight:44)}.buttonStyle(.plain).foregroundStyle(.white).disabled(audioSetup && eqAudio == nil)
                 Menu{
                     ForEach([0,15,30,60,90,120,180],id:\.self){minutes in
                         Button(minutes==0 ? "Off":"\(minutes) min"){library.setSleepTimer(minutes)}
@@ -442,16 +452,20 @@ struct NativeMediaPresentation:View{
         }
     }
     private var audioSurface:some View{
-        ZStack(alignment:.bottom){
-            AudioVisualCanvas(prefs:prefs,levels:levels,playing:library.playing,reduced:reduced)
-                .frame(minHeight:fullScreen ? 420:360)
-                .accessibilityHidden(true)
+        VStack(spacing:0){
+            Color.clear.frame(height:fullScreen ? 300:240).accessibilityHidden(true)
             if controls || !fullScreen || !prefs.autoHide{
                 transport
-                    .background(LinearGradient(colors:[Color.clear,Color.black.opacity(0.88),Color.black],startPoint:.top,endPoint:.bottom))
+                    .background(LinearGradient(colors:[Color.black.opacity(0.72),Color.black.opacity(0.94),Color.black],startPoint:.top,endPoint:.bottom))
                     .foregroundStyle(.white)
                     .tint(.cyan)
-            }
+            }else{Color.clear.frame(height:220).accessibilityHidden(true)}
+        }
+        .background{
+            AudioVisualCanvas(prefs:prefs,levels:levels,playing:library.playing,reduced:reduced)
+                .accessibilityHidden(true)
+        }
+        .overlay(alignment:.topTrailing){
             if !controls && fullScreen{showControlsButton}
         }
         .background(Color.black)
@@ -502,6 +516,9 @@ struct NativeMediaPresentation:View{
         guard library.playing,isAudio,!reduced else{return}
         while !Task.isCancelled{
             levels=await AudioSpectrum.analyse(url,position:position)
+            #if targetEnvironment(simulator)
+            if PreviewRoute.fixture != nil,levels.amplitude>0.005{library.auditAudioSignal=true}
+            #endif
             do{try await Task.sleep(for:.milliseconds(500))}catch{return}
         }
     }
@@ -516,10 +533,19 @@ struct NativeMediaPresentation:View{
         else{player.pause()}
         while !Task.isCancelled{
             do{try await Task.sleep(for:.milliseconds(150))}catch{return}
-            if let audio=eqAudio{position=audio.position;continue}
+            if let audio=eqAudio{
+                position=audio.position
+                #if targetEnvironment(simulator)
+                if PreviewRoute.fixture != nil,position>0.25,library.selected?.id==item.id{library.auditPlaybackAdvanced=true}
+                #endif
+                continue
+            }
             if isAudio && !audioSetup{continue}
             let seconds=player.currentTime().seconds
             if seconds.isFinite{position=max(0,seconds)}
+            #if targetEnvironment(simulator)
+            if PreviewRoute.fixture != nil,position>0.25,library.selected?.id==item.id{library.auditPlaybackAdvanced=true}
+            #endif
             if player.currentItem?.status == .readyToPlay{ready=true;library.markPreviewed(item)}
             if player.currentItem?.status == .failed{ready=false;playbackFailed=true;library.playing=false;library.previewFailed(item);return}
         }
@@ -543,6 +569,6 @@ struct NativeMediaPresentation:View{
             if eqAudio==nil,let ended=note.object as? AVPlayerItem,ended === player.currentItem,library.selected?.id==item.id{library.advance(1,automatic:true);if !library.playing{seek(0)}}
         }
         .onDisappear{eqAudio?.dispose();player.pause()}
-        .sheet(isPresented:$preferences){PlaybackPreferencesSheet(library:library,kind:item.kind,item:item).presentationDetents([.medium,.large])}
+        .sheet(isPresented:$preferences){PlaybackPreferencesSheet(library:library,kind:item.kind,item:item,equalizerOnly:equalizerOnly).presentationDetents(equalizerOnly ? [.large]:[.medium,.large])}
     }
 }

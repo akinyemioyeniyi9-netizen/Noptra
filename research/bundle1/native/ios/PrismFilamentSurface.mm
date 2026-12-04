@@ -40,7 +40,7 @@ using utils::EntityManager;
     FilamentAsset *_asset;
     Entity _cameraEntity, _key, _fill;
     CADisplayLink *_clock;
-    double _elapsed, _tiltX, _tiltY, _audioAngle, _audioEnergy;
+    double _elapsed, _tiltX, _tiltY, _audioAngle, _audioEnergy, _audioLift, _audioSpark;
     BOOL _attempted, _first;
 }
 + (Class)layerClass { return CAMetalLayer.class; }
@@ -61,9 +61,11 @@ using utils::EntityManager;
     _tiltX=std::clamp(std::isfinite(x)?x:0.0,-14.0,14.0);
     _tiltY=std::clamp(std::isfinite(y)?y:0.0,-14.0,14.0);
 }
-- (void)setAudioAngle:(double)angle energy:(double)energy {
+- (void)setAudioAngle:(double)angle energy:(double)energy lift:(double)lift spark:(double)spark {
     _audioAngle=std::isfinite(angle)?angle:0;
     _audioEnergy=std::clamp(std::isfinite(energy)?energy:0.0,0.0,1.0);
+    _audioLift=std::clamp(std::isfinite(lift)?lift:0.0,0.0,1.0);
+    _audioSpark=std::clamp(std::isfinite(spark)?spark:0.0,0.0,1.0);
 }
 - (void)didMoveToWindow {
     [super didMoveToWindow];
@@ -120,7 +122,10 @@ using utils::EntityManager;
     double yaw=(1-p)*.8+_tiltY*.0174532925,pitch=(1-p)*.25+_tiltX*.0174532925;
     if (self.audioSceneName) {
         double d=4.5-0.45*_audioEnergy;
-        _camera->lookAt({std::sin(_audioAngle)*d,std::sin(_audioAngle*0.5)*0.65,std::cos(_audioAngle)*d},{0,0,0},{0,1,0});
+        _camera->lookAt({std::sin(_audioAngle)*d,std::sin(_audioAngle*0.5)*0.65+0.40*_audioLift,std::cos(_audioAngle)*d},{0,0,0},{0,1,0});
+        auto &lights=_engine->getLightManager();
+        lights.setIntensity(lights.getInstance(_key),float(100000.0+18000.0*_audioSpark));
+        lights.setIntensity(lights.getInstance(_fill),float(28000.0+6000.0*_audioLift));
     } else {
         _camera->lookAt({std::sin(yaw)*4.2,std::sin(pitch)*4.2,4.2},{0,0,0},{0,1,0});
     }

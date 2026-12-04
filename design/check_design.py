@@ -64,3 +64,12 @@ for rel in ("ios/ProbeApp.swift","ios/BrandUI.swift","ios/StudioMedia.swift","an
     for label in ("research journal","optical research","skime / r&d",'"research"'):
         assert label not in source,(rel,label)
 print("Grouped source and public copy regression passed")
+
+# Actual primary button foreground on the palette background (not merely text on panels).
+for appearance in ("light","dark"):
+    background=tokens[appearance]["accent"]
+    foreground=tokens["dark"]["background"] if appearance=="dark" else "#FFFFFF"
+    a,b=sorted([luminance(background),luminance(foreground)])
+    ratio=(b+.05)/(a+.05)
+    assert ratio>=4.5,(appearance,"primary control",ratio)
+    print(f"{appearance} primary control token contrast: {ratio:.2f}:1")

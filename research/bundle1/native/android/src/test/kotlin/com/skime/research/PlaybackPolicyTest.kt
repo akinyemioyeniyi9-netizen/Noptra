@@ -70,6 +70,15 @@ class PlaybackPolicyTest {
   assertEquals(900,PresentationMotion.sleepSeconds(15))
   assertEquals(10800,PresentationMotion.sleepSeconds(999))
  }
+ @Test fun sampledAudioMotion(){
+  val motion=ReactiveAudioMotion()
+  motion.ingest(1f,.8f,.6f,.7f)
+  repeat(8){motion.tick(.067f)}
+  assertTrue(motion.energy>0f&&motion.lift>0f&&motion.spark>0f&&motion.angle>0f&&motion.pulse>0f)
+  motion.ingest(Float.NaN,-4f,Float.POSITIVE_INFINITY,0f)
+  repeat(100){motion.tick(.067f)}
+  assertTrue(motion.energy<.001f&&motion.spark<.001f&&motion.pulse<.001f)
+ }
  @Test fun equalizerAndCompositing(){
   assertEquals(listOf(6f,-12f,0f),AudioEqualizerPolicy.gains(listOf(9f,-18f,Float.NaN,1f)))
   assertEquals(listOf(0f,0f,0f),AudioEqualizerPolicy.gains(emptyList()))

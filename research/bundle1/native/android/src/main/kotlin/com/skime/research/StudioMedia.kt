@@ -82,6 +82,8 @@ internal class StudioLibrary(context:Context) {
         sleepDeadline=if(seconds>0)android.os.SystemClock.elapsedRealtime()+seconds*1000L else 0L
     }
     fun expireSleepTimer(){if(sleepDeadline>0&&android.os.SystemClock.elapsedRealtime()>=sleepDeadline){endPresentation();message="Sleep timer ended playback."}}
+    var auditPlaybackAdvanced=false
+    var auditAudioSignal=false
     var playing by mutableStateOf(false)
     var restart by mutableIntStateOf(0)
     private var defaults by mutableStateOf(readPreferences("playback_defaults"))
@@ -111,7 +113,7 @@ internal class StudioLibrary(context:Context) {
         if(item !in items||presentationActive)return
         if(automaticPreparing)endPresentation()
         if(pendingNext==null)previousPreview=selected
-        playing=false;shuffleVisited.clear();updateQueueSelection(item);pendingNext=item
+        playing=false;shuffleVisited.clear();previewed=previewed-item.id;updateQueueSelection(item);pendingNext=item
     }
     fun markPreviewed(item:StudioItem){
         if(selected?.id!=item.id||item !in items)return
@@ -198,6 +200,52 @@ internal class StudioLibrary(context:Context) {
         val next=items.toMutableList()
         next.add(PlaybackPolicy.insertionIndex(items.map{group(it)},group(item)),item)
         return next
+    }
+    // Invoked only through a debug emulator fixture route; files supplied by the CI runner.
+    suspend fun prepareAuditFixture(route:String){
+        if(!BuildConfig.DEBUG)return
+        val names=listOf("audit-image-a.png","audit-audio.wav","audit-document.pdf","audit-image-b.png","audit-video.mp4")
+        val expected=listOf(names[0],names[3],names[1],names[2],names[4])
+        try{
+            if(items.isEmpty()){
+                for(name in names){
+                    val source=File(folder,"audit-fixtures/"+name)
+                    val uri=androidx.core.content.FileProvider.getUriForFile(app,app.packageName+".documents",source)
+                    addFile(uri)
+                }
+                check(items.map{it.name}==expected)
+                val first=items[0];val second=items[1]
+                move(second,-1);check(items.first().id==second.id);move(second,1)
+                select(items[2]);cancelSelection()
+                check(selected?.id==first.id&&items.map{it.name}==expected)
+            }
+            check(items.map{it.name}==expected)
+            if(route=="library"){android.util.Log.i("SkimeAudit","SKIME_FIXTURE_READY "+route);return}
+            val targetName=when{route=="video"->names[4];route=="pdf"->names[2];route.startsWith("audio-")->names[1];else->names[0]}
+            val target=items.first{it.name==targetName}
+            var settings=PlaybackPreferences()
+            if(route.startsWith("audio-"))settings=settings.copy(visual=route.removePrefix("audio-").toIntOrNull() ?: 0,autoHide=false,equalizer=listOf(3f,-2f,2f))
+            if(route.startsWith("transition-")){
+                val styles=mapOf("crossfade" to "Crossfade","dissolve" to "Dissolve","slide" to "Slide","zoom" to "Zoom","3d" to "3D")
+                settings=settings.copy(transition=styles[route.removePrefix("transition-")] ?: "Crossfade",automatic=true,duration=1.0)
+                save(settings,MediaKind.PHOTO);save(settings,MediaKind.PHOTO,items.first{it.name==names[3]})
+            }
+            save(settings,target.kind,target)
+            select(target);previewOnly()
+            kotlinx.coroutines.withTimeout(20_000){while(selected?.id!=target.id||!isPreviewed(target))kotlinx.coroutines.delay(100)}
+            if(route=="video"||(route.startsWith("audio-")&&route!="audio-eq")){
+                playing=true
+                kotlinx.coroutines.withTimeout(15_000){while(!auditPlaybackAdvanced||(route!="video"&&!auditAudioSignal))kotlinx.coroutines.delay(100)}
+            }
+            if(route.startsWith("transition-")){
+                playing=true
+                val next=items.first{it.name==names[3]}
+                kotlinx.coroutines.withTimeout(15_000){while(selected?.id!=next.id||!isPreviewed(next)||automaticPreparing)kotlinx.coroutines.delay(100)}
+                playing=false
+            }
+            android.util.Log.i("SkimeAudit","SKIME_FIXTURE_READY "+route)
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(e:Exception){message="Audit fixture failed: "+e.message;android.util.Log.e("SkimeAudit","SKIME_FIXTURE_FAILURE "+route,e)}
     }
     suspend fun addFile(uri:Uri) {
         val item=withContext(Dispatchers.IO) {
@@ -297,12 +345,16 @@ internal class StudioLibrary(context:Context) {
     LaunchedEffect(library.automaticPreparing,library.restart){if(library.automaticPreparing){kotlinx.coroutines.delay(30000);if(library.automaticPreparing)library.selected?.let{library.previewFailed(it)}}}
     val selected=library.selected
     if(selected!=null){
-        PrismPanel("PREVIEW",selected.name){
-            if(!presenting)SelectedPreview(selected,library,foreground,reduced=reduced)
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            if(selected.kind==MediaKind.AUDIO){
+                if(!presenting)SelectedPreview(selected,library,foreground,reduced=reduced)
+            }else PrismPanel("PREVIEW",selected.name){
+                if(!presenting)SelectedPreview(selected,library,foreground,reduced=reduced)
+            }
             NextPresentationChoice(library)
-            library.presentationTarget?.let{target->
-                Text("Presentation target: "+target.name,style=MaterialTheme.typography.bodySmall)
-                Button(onClick={library.beginPresentation();presenting=library.presentationActive},enabled=library.pendingNext==null,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(library.isPreviewed(target))"Full-screen presentation" else "Preview next item")}
+            if(library.pendingNext==null)library.presentationTarget?.let{target->
+                if(library.confirmedNext?.id!=target.id)Text("Presentation target: "+target.name,style=MaterialTheme.typography.bodySmall)
+                Button(onClick={library.beginPresentation();presenting=library.presentationActive},enabled=!library.automaticPreparing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(library.isPreviewed(target))"Full-screen presentation" else "Preview next item")}
             }
         }
     }else{
@@ -360,7 +412,7 @@ internal class StudioLibrary(context:Context) {
         Dialog(onDismissRequest={presenting=false;library.endPresentation()},properties=DialogProperties(usePlatformDefaultWidth=false)){
             Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
                 Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium);TextButton(onClick={presenting=false;library.endPresentation()}){Text("Choose next")};TextButton(onClick={presenting=false;library.endPresentation()}){Text("Done")}}
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){if(selected.kind!=MediaKind.AUDIO)Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)else Spacer(Modifier.weight(1f));TextButton(onClick={presenting=false;library.endPresentation()}){Text("Choose next")};TextButton(onClick={presenting=false;library.endPresentation()}){Text("Done")}}
                     if(library.automaticPreparing){CircularProgressIndicator();Text("Preparing next preview…")}
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){SelectedPreview(selected,library,foreground,true,reduced)}
                 }

@@ -100,6 +100,14 @@ import Foundation
         precondition(PresentationMotion.outgoingOpacity("Crossfade",1,reduced:false)==0)
         precondition(PresentationMotion.outgoingOpacity("Crossfade",0.5,reduced:true)==0)
         precondition(PresentationMotion.outgoingOpacity("Slide",0.5,reduced:false)==0)
+        var motion=ReactiveAudioMotion()
+        motion.ingest(bass:1,mid:0.8,high:0.6,amplitude:0.7)
+        for _ in 0..<8{motion.tick(0.067)}
+        precondition(motion.energy>0 && motion.lift>0 && motion.spark>0 && motion.angle>0 && motion.pulse>0)
+        motion.ingest(bass:Double.nan,mid:-4,high:Double.infinity,amplitude:0)
+        for _ in 0..<100{motion.tick(0.067)}
+        precondition(motion.energy<0.001 && motion.spark<0.001 && motion.pulse<0.001)
+        precondition(ReactiveAudioMotion.bounded(10)==1 && ReactiveAudioMotion.bounded(Double.nan)==0)
         print("Swift safety, brand, document, playback and queue policy assertions passed")
     }
 }

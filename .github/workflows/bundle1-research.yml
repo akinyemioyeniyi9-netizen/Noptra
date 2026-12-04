@@ -126,6 +126,8 @@ jobs:
           simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 || true
           container="$(simctl get_app_container "$udid" "$id" data)"
           marker="$container/tmp/skime-ui-ready"
+          # Test media are injected into the disposable simulator, never the IPA.
+          python3 design/generate_audit_fixtures.py "$container/tmp/skime-audit-fixtures"
           diagnostics() {
             simctl spawn "$udid" log show --last 2m --style compact --predicate 'process == "SkimeProbe"' > "$out/ios-app.log" 2>&1 || true
             find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'SkimeProbe*' -exec cp {} "$out/" \; 2>/dev/null || true
@@ -134,7 +136,7 @@ jobs:
           cap() {
             local name="$1"; shift
             local expected=launch
-            case "$name" in *tab-*) expected="tab-${name##*-}";; large-text-*) expected=tab-0;; esac
+            case "$name" in fixture-*) expected="$name";; *tab-*) expected="tab-${name##*-}";; large-text-*) expected=tab-0;; esac
             for attempt in 1 2; do
               echo "Capturing portable preview: $name (attempt $attempt)"
               simctl terminate "$udid" "$id" || true
@@ -155,6 +157,13 @@ jobs:
                     echo "=====BEGIN $name.jpg====="
                     base64 -i "$out/$name.jpg" | fold -w 3000
                     echo "=====END $name.jpg====="
+                    case "$name" in fixture-audio-[0-9]*)
+                      scene="${name##*-}"
+                      if test -s "$container/tmp/skime-gpu-frame-$scene"; then
+                        echo "$name GPU first frame verified" | tee -a "$out/gpu-evidence.txt"
+                      else
+                        echo "$name GPU first frame not observed; fallback evidence only" | tee -a "$out/gpu-evidence.txt"
+                      fi;; esac
                     simctl terminate "$udid" "$id" || true
                     return 0
                   fi
@@ -177,10 +186,22 @@ jobs:
           done
           simctl ui "$udid" content_size accessibility-extra-extra-extra-large
           cap "large-text-laboratory" -skimeTab 0
+          simctl ui "$udid" content_size large
+          simctl ui "$udid" appearance dark
+          cap fixture-library -skimeTab 1 -skimeFixture library
+          for route in image pdf video audio-eq transition-crossfade transition-dissolve transition-slide transition-zoom transition-3d; do
+            cap "fixture-$route" -skimeTab 0 -skimeFixture "$route"
+          done
+          for scene in $(seq 0 11); do
+            rm -f "$container/tmp/skime-gpu-frame-$scene"
+            cap "fixture-audio-$scene" -skimeTab 0 -skimeFixture "audio-$scene" -skimeGPU
+          done
           # Distinct views must not be identical launch placeholders.
           python3 - "$out" <<'PY'
           import hashlib,pathlib,sys
           p=pathlib.Path(sys.argv[1]); names=["launch-600ms","launch-1300ms","launch-2300ms","dark-tab-0","dark-tab-1","dark-tab-2","light-tab-0","light-tab-1","light-tab-2","large-text-laboratory"]
+          names += ["fixture-"+x for x in ["library","image","pdf","video","audio-eq","transition-crossfade","transition-dissolve","transition-slide","transition-zoom","transition-3d"]]
+          names += [f"fixture-audio-{n}" for n in range(12)]
           hashes={}
           for name in names:
               h=hashlib.sha256((p/(name+".png")).read_bytes()).hexdigest()
@@ -289,6 +310,14 @@ jobs:
           retry_adb install -r research/bundle1/native/android/build/outputs/apk/debug/*.apk
           id=com.skime.research.probe
           act="$id/com.skime.research.MainActivity"
+          # Inject media only into the isolated debug emulator sandbox.
+          python3 design/generate_audit_fixtures.py "$RUNNER_TEMP/audit-fixtures"
+          "$adb" shell run-as "$id" mkdir -p files/skime_media/audit-fixtures
+          for f in "$RUNNER_TEMP/audit-fixtures/"*; do
+            name="$(basename "$f")"
+            "$adb" shell -T "run-as $id sh -c 'cat > files/skime_media/audit-fixtures/$name'" < "$f"
+            "$adb" shell run-as "$id" test -s "files/skime_media/audit-fixtures/$name"
+          done
           # Recover only an explicitly identified emulator home-process ANR.
           # Do not ignore, close, or suppress a Skime ANR or crash.
           recover_home_anr() {
@@ -336,14 +365,37 @@ jobs:
               echo "Capturing portable preview: $name (attempt $attempt)"
               retry_adb shell am start -S -W -n "$act" "$@" || continue
               sleep 5
+              case "$name" in fixture-*)
+                route="${name#fixture-}"
+                ready=0
+                for check in $(seq 1 45); do
+                  pid="$("$adb" shell pidof "$id" | tr -d '\r' | awk '{print $1}' || true)"
+                  if [[ "$pid" =~ ^[0-9]+$ ]] && "$adb" logcat -d --pid="$pid" -s SkimeAudit:I | grep -F "SKIME_FIXTURE_READY $route" | grep -E " $route$" >/dev/null; then ready=1; break;fi
+                  sleep 1
+                done
+                if [ "$ready" != 1 ]; then
+                  "$adb" logcat -d -s SkimeAudit:V > "$out/$name-fixture.log" || true
+                  echo "::warning::Fixture readiness not verified for $route"
+                  continue
+                fi
+                sleep 2;; esac
               recover_home_anr
               "$adb" shell dumpsys window > "$out/$name-window.log"
               grep -E "mCurrentFocus|mFocusedApp" "$out/$name-window.log" || true
               if "$adb" shell pidof "$id" >/dev/null &&
                  "$adb" shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -F "$id" >/dev/null &&
-                 grep -E "mCurrentFocus=" "$out/$name-window.log" | grep -F "$id/" | grep -F MainActivity >/dev/null &&
+                 grep -E "mCurrentFocus=" "$out/$name-window.log" | grep -F "$id/" >/dev/null &&
                  ! grep -E "mCurrentFocus=.*(Application Not Responding|Application Error|ANR|ErrorDialog)" "$out/$name-window.log"; then
                 "$adb" exec-out screencap -p > "$out/$name.png"
+                if [[ "$name" == fixture-audio-[0-9]* ]]; then
+                  scene="${name##*-}"
+                  pid="$("$adb" shell pidof "$id" | tr -d '\r' | awk '{print $1}')"
+                  if "$adb" logcat -d --pid="$pid" -s SkimeAudit:I | grep -E "SKIME_GPU_FRAME scene=$scene$" >/dev/null; then
+                    echo "$name GPU first frame verified" | tee -a "$out/gpu-evidence.txt"
+                  else
+                    echo "$name GPU first frame not observed; fallback evidence only" | tee -a "$out/gpu-evidence.txt"
+                  fi
+                fi
                 test -s "$out/$name.png" && return 0
               fi
               echo "::warning::Focus not verified for $name on attempt $attempt"
@@ -362,6 +414,26 @@ jobs:
           cap reduced-motion
           "$adb" shell settings put system font_scale 2.0
           cap large-text-laboratory --ei skimeTab 0
+          "$adb" shell settings put system font_scale 1.0
+          "$adb" shell settings put global animator_duration_scale 1
+          "$adb" shell cmd uimode night yes
+          cap fixture-library --ei skimeTab 1 --es skimeFixture library
+          for route in image pdf video audio-eq transition-crossfade transition-dissolve transition-slide transition-zoom transition-3d; do
+            cap "fixture-$route" --ei skimeTab 0 --es skimeFixture "$route"
+          done
+          for scene in $(seq 0 11); do
+            cap "fixture-audio-$scene" --ei skimeTab 0 --es skimeFixture "audio-$scene" --ez skimeGPU true
+          done
+          python3 - "$out" <<'PY'
+          import hashlib,pathlib,sys
+          p=pathlib.Path(sys.argv[1]); names=["fixture-"+x for x in ["library","image","pdf","video","audio-eq","transition-crossfade","transition-dissolve","transition-slide","transition-zoom","transition-3d"]]+[f"fixture-audio-{n}" for n in range(12)]
+          hashes={}
+          for name in names:
+              data=(p/(name+".png")).read_bytes()
+              h=hashlib.sha256(data).hexdigest()
+              if h in hashes:raise SystemExit(f"Duplicate screenshot: {name} and {hashes[h]}")
+              hashes[h]=name
+          PY
           for f in "$out"/*.png; do
             ffmpeg -hide_banner -loglevel error -y -i "$f" -vf "scale=800:800:force_original_aspect_ratio=decrease" -frames:v 1 "${f%.png}.jpg"
             echo "=====BEGIN $(basename "${f%.png}.jpg")====="
