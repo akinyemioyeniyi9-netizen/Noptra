@@ -23,6 +23,9 @@ import Foundation
         precondition(ProjectionSettings(keystoneH:99).normalized().keystoneH==30)
         precondition(ProjectionSettings(margin:-5).normalized().margin==0)
         precondition(ProjectionSettings.decode(lens.encoded())==lens)
+        precondition(ProjectionSettings.decode("wall|false|false|0|0|8")==ProjectionSettings(mode:.wall,margin:8))
+        precondition(ProjectionSettings(contrast:99).normalized().contrast==40 && ProjectionSettings(brightness:-99).normalized().brightness == -20)
+        precondition(lens.contrast>0 && lens.brightness>0 && ProjectionSettings().contrast==0)
         let centre=StagePolicy.normalize(x:50,y:25,width:100,height:50)!
         precondition(centre.x==0.5 && centre.y==0.5)
         let corner=StagePolicy.normalize(x:-10,y:900,width:100,height:50)!

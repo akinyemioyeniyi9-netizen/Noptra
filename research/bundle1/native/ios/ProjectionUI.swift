@@ -6,6 +6,8 @@ struct ProjectionTransform:ViewModifier {
     let settings:ProjectionSettings
     func body(content:Content)->some View {
         content
+            .contrast(1+Double(settings.contrast)/100)
+            .brightness(Double(settings.brightness)/100)
             .scaleEffect(x:settings.scaleX,y:settings.scaleY)
             .rotation3DEffect(.degrees(Double(settings.keystoneH)),axis:(x:0,y:1,z:0),perspective:0.35)
             .rotation3DEffect(.degrees(Double(settings.keystoneV)),axis:(x:1,y:0,z:0),perspective:0.35)
@@ -66,6 +68,12 @@ struct ProjectionAdjustSheet:View {
                 }
                 Section("Vertical keystone: \(s.keystoneV)"){
                     Slider(value:Binding(get:{Double(s.keystoneV)},set:{var n=s;n.keystoneV=Int($0);library.updateProjection(n)}),in:-30...30,step:1).accessibilityLabel("Vertical keystone")
+                }
+                Section("Contrast: \(s.contrast)"){
+                    Slider(value:Binding(get:{Double(s.contrast)},set:{var n=s;n.contrast=Int($0);library.updateProjection(n)}),in:-20...40,step:1).accessibilityLabel("Contrast")
+                }
+                Section(header:Text("Brightness: \(s.brightness)"),footer:Text("Lens and plain wall start with a lift because phone screens are dim at a distance.")){
+                    Slider(value:Binding(get:{Double(s.brightness)},set:{var n=s;n.brightness=Int($0);library.updateProjection(n)}),in:-20...20,step:1).accessibilityLabel("Brightness")
                 }
                 Section("Margin: \(s.margin) pt"){
                     Slider(value:Binding(get:{Double(s.margin)},set:{var n=s;n.margin=Int($0);library.updateProjection(n)}),in:0...48,step:1).accessibilityLabel("Margin")

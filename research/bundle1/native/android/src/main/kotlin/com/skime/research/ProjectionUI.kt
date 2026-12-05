@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.provider.Settings
@@ -26,9 +27,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
+// Applies contrast and brightness to presented content through a colour-matrix layer. SurfaceView video may bypass it.
+internal fun Modifier.projectionPicture(settings:ProjectionSettings):Modifier=
+    if(settings.contrast==0&&settings.brightness==0)this else this.drawWithContent{
+        val paint=androidx.compose.ui.graphics.Paint().apply{colorFilter=androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(PictureMatrix.values(settings.contrast,settings.brightness)))}
+        drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f,0f,size.width,size.height),paint)
+        drawContent()
+        drawContext.canvas.restore()
+    }
+
 // Applies mirror, flip and keystone to presented content. SurfaceView video may ignore keystone on older Android versions.
 internal fun Modifier.projectionTransform(settings:ProjectionSettings,density:Float):Modifier=
-    this.graphicsLayer{
+    this.projectionPicture(settings).graphicsLayer{
         scaleX=settings.scaleX;scaleY=settings.scaleY
         rotationY=settings.keystoneH.toFloat();rotationX=settings.keystoneV.toFloat()
         cameraDistance=14*density
@@ -75,6 +85,11 @@ internal fun Modifier.projectionTransform(settings:ProjectionSettings,density:Fl
             Slider(value=settings.keystoneV.toFloat(),onValueChange={library.updateProjection(settings.copy(keystoneV=it.toInt()))},valueRange=-30f..30f,modifier=Modifier.semantics{contentDescription="Vertical keystone"})
             Text("Margin: ${settings.margin} dp")
             Slider(value=settings.margin.toFloat(),onValueChange={library.updateProjection(settings.copy(margin=it.toInt()))},valueRange=0f..48f,modifier=Modifier.semantics{contentDescription="Margin"})
+            Text("Contrast: ${settings.contrast}")
+            Slider(value=settings.contrast.toFloat(),onValueChange={library.updateProjection(settings.copy(contrast=it.toInt()))},valueRange=-20f..40f,modifier=Modifier.semantics{contentDescription="Contrast"})
+            Text("Brightness: ${settings.brightness}")
+            Slider(value=settings.brightness.toFloat(),onValueChange={library.updateProjection(settings.copy(brightness=it.toInt()))},valueRange=-20f..20f,modifier=Modifier.semantics{contentDescription="Brightness"})
+            Text("Lens and plain wall start with a lift because phone screens are dim at a distance.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick={library.updateProjection(settings.withMode(settings.mode))}){Text("Reset to ${settings.mode.label} defaults")}
             Button(onClick={adjust=false},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Done")}
             Spacer(Modifier.height(24.dp))
