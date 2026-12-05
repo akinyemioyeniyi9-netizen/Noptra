@@ -21,26 +21,36 @@ internal data class ProjectionSettings(
     val flip:Boolean=false,
     val keystoneH:Int=0,
     val keystoneV:Int=0,
-    val margin:Int=0
+    val margin:Int=0,
+    val contrast:Int=0,
+    val brightness:Int=0
 ){
     val dark get()=mode!=ProjectionMode.SCREEN
     val scaleX get()=if(mirror)-1f else 1f
     val scaleY get()=if(flip)-1f else 1f
-    fun normalized()=copy(keystoneH=keystoneH.coerceIn(-30,30),keystoneV=keystoneV.coerceIn(-30,30),margin=margin.coerceIn(0,48))
+    fun normalized()=copy(keystoneH=keystoneH.coerceIn(-30,30),keystoneV=keystoneV.coerceIn(-30,30),margin=margin.coerceIn(0,48),contrast=contrast.coerceIn(-20,40),brightness=brightness.coerceIn(-20,20))
     // A single convex lens inverts the image, so the lens preset pre-rotates content by 180 degrees (mirror + flip).
     fun withMode(next:ProjectionMode)=when(next){
         ProjectionMode.SCREEN->ProjectionSettings()
-        ProjectionMode.LENS->ProjectionSettings(next,mirror=true,flip=true,margin=16)
-        ProjectionMode.WALL->ProjectionSettings(next,margin=8)
+        ProjectionMode.LENS->ProjectionSettings(next,mirror=true,flip=true,margin=16,contrast=25,brightness=10)
+        ProjectionMode.WALL->ProjectionSettings(next,margin=8,contrast=15,brightness=5)
     }
-    fun encode()=listOf(mode.name,mirror,flip,keystoneH,keystoneV,margin).joinToString("|")
+    fun encode()=listOf(mode.name,mirror,flip,keystoneH,keystoneV,margin,contrast,brightness).joinToString("|")
     companion object{
         fun decode(text:String?):ProjectionSettings{
             val p=text?.split("|") ?: return ProjectionSettings()
-            if(p.size!=6)return ProjectionSettings()
+            if(p.size!=6&&p.size!=8)return ProjectionSettings()
             val mode=ProjectionMode.values().firstOrNull{it.name==p[0]} ?: return ProjectionSettings()
-            return ProjectionSettings(mode,p[1]=="true",p[2]=="true",p[3].toIntOrNull() ?: 0,p[4].toIntOrNull() ?: 0,p[5].toIntOrNull() ?: 0).normalized()
+            return ProjectionSettings(mode,p[1]=="true",p[2]=="true",p[3].toIntOrNull() ?: 0,p[4].toIntOrNull() ?: 0,p[5].toIntOrNull() ?: 0,p.getOrNull(6)?.toIntOrNull() ?: 0,p.getOrNull(7)?.toIntOrNull() ?: 0).normalized()
         }
+    }
+}
+// Picture tuning: contrast and brightness as a 4x5 colour matrix (0..255 offsets). Dim lens and wall output gets a lift.
+internal object PictureMatrix {
+    fun values(contrast:Int,brightness:Int):FloatArray{
+        val scale=1f+contrast.coerceIn(-20,40)/100f
+        val offset=(0.5f*(1f-scale)+brightness.coerceIn(-20,20)/100f)*255f
+        return floatArrayOf(scale,0f,0f,0f,offset, 0f,scale,0f,0f,offset, 0f,0f,scale,0f,offset, 0f,0f,0f,1f,0f)
     }
 }
 // External screen stage: pure rules shared by the phone console and the stage. No display access.

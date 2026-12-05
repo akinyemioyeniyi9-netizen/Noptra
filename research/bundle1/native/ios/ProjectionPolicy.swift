@@ -23,26 +23,28 @@ struct ProjectionSettings:Equatable {
     var keystoneH = 0
     var keystoneV = 0
     var margin = 0
+    var contrast = 0
+    var brightness = 0
     var dark:Bool{mode != .screen}
     var scaleX:CGFloat{mirror ? -1:1}
     var scaleY:CGFloat{flip ? -1:1}
     func normalized()->ProjectionSettings{
         var copy=self
-        copy.keystoneH=min(30,max(-30,keystoneH));copy.keystoneV=min(30,max(-30,keystoneV));copy.margin=min(48,max(0,margin))
+        copy.keystoneH=min(30,max(-30,keystoneH));copy.keystoneV=min(30,max(-30,keystoneV));copy.margin=min(48,max(0,margin));copy.contrast=min(40,max(-20,contrast));copy.brightness=min(20,max(-20,brightness))
         return copy
     }
     // A single convex lens inverts the image, so the lens preset pre-rotates content by 180 degrees (mirror + flip).
     func withMode(_ next:ProjectionMode)->ProjectionSettings{
         switch next{
         case .screen:return ProjectionSettings()
-        case .lens:return ProjectionSettings(mode:.lens,mirror:true,flip:true,margin:16)
-        case .wall:return ProjectionSettings(mode:.wall,margin:8)
+        case .lens:return ProjectionSettings(mode:.lens,mirror:true,flip:true,margin:16,contrast:25,brightness:10)
+        case .wall:return ProjectionSettings(mode:.wall,margin:8,contrast:15,brightness:5)
         }
     }
-    func encoded()->String{[mode.rawValue,"\(mirror)","\(flip)","\(keystoneH)","\(keystoneV)","\(margin)"].joined(separator:"|")}
+    func encoded()->String{[mode.rawValue,"\(mirror)","\(flip)","\(keystoneH)","\(keystoneV)","\(margin)","\(contrast)","\(brightness)"].joined(separator:"|")}
     static func decode(_ text:String?)->ProjectionSettings{
-        guard let parts=text?.split(separator:"|",omittingEmptySubsequences:false).map(String.init),parts.count==6,let mode=ProjectionMode(rawValue:parts[0]) else{return ProjectionSettings()}
-        return ProjectionSettings(mode:mode,mirror:parts[1]=="true",flip:parts[2]=="true",keystoneH:Int(parts[3]) ?? 0,keystoneV:Int(parts[4]) ?? 0,margin:Int(parts[5]) ?? 0).normalized()
+        guard let parts=text?.split(separator:"|",omittingEmptySubsequences:false).map(String.init),(parts.count==6||parts.count==8),let mode=ProjectionMode(rawValue:parts[0]) else{return ProjectionSettings()}
+        return ProjectionSettings(mode:mode,mirror:parts[1]=="true",flip:parts[2]=="true",keystoneH:Int(parts[3]) ?? 0,keystoneV:Int(parts[4]) ?? 0,margin:Int(parts[5]) ?? 0,contrast:parts.count>6 ? (Int(parts[6]) ?? 0):0,brightness:parts.count>7 ? (Int(parts[7]) ?? 0):0).normalized()
     }
 }
 // External screen stage: pure rules shared by the phone console and the stage. No display access.
