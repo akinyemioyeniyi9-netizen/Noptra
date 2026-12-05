@@ -53,7 +53,7 @@ internal fun Modifier.projectionTransform(settings:ProjectionSettings,density:Fl
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Column(Modifier.weight(1f)){
                     Text(if(screens>0)"External screen connected" else "No external screen",style=MaterialTheme.typography.titleMedium)
-                    Text(if(screens>0)"Presenting full screen shows on the connected screen." else "Connect over USB-C or HDMI, or cast this screen.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if(screens>0)"Full screen plays on the connected screen. Your phone becomes the remote." else "Connect over USB-C or HDMI, or cast this screen.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedButton(onClick={runCatching{context.startActivity(Intent(Settings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}.onFailure{library.message="Casting is not available on this device. Use a USB-C or HDMI display."}},modifier=Modifier.heightIn(min=48.dp)){Text("Cast")}
             }

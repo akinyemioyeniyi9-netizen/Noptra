@@ -25,6 +25,8 @@ internal class PresenterState{
     var blackout by mutableStateOf(false)
     var pointer by mutableStateOf(false)
     var pointerAt by mutableStateOf<Offset?>(null)
+    // Pointer position on an external screen, 0..1 on each axis.
+    var remotePointer by mutableStateOf<Offset?>(null)
     val startedAt=android.os.SystemClock.elapsedRealtime()
 }
 internal fun formatElapsed(milliseconds:Long):String{

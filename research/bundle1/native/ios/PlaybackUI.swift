@@ -224,6 +224,7 @@ struct ImagePresentation:View{
     let item:StudioItem
     let url:URL
     var fullScreen=false
+    var stage=false
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var preferences=false
@@ -245,6 +246,7 @@ struct ImagePresentation:View{
                         .accessibilityLabel(item.name)
                 }.frame(minHeight:200,maxHeight:fullScreen ? .infinity:300).clipped().modifier(StudioEntrance(style:p.transition,identity:item.id.uuidString+"-"+String(library.restart),outgoing:outgoing))
             }else{Text("Image loading or unavailable").padding()}
+            if !stage{
             HStack{
                 Text(p.automatic ? "\(Int(p.duration)) s / image":"Manual playback").font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -258,6 +260,7 @@ struct ImagePresentation:View{
                 Spacer()
                 Button{zoom=1;rotation=0;offset = .zero;savedOffset = .zero}label:{Text("Reset")}
             }.font(.caption).buttonStyle(.bordered)
+            }
         }.task(id:url){
             if let source=CGImageSourceCreateWithURL(url as CFURL,nil),let img=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:2000] as CFDictionary){let decoded=UIImage(cgImage:img);outgoing=library.recordVisual(key:item.id.uuidString+"-image",snapshot:.image(decoded));image=decoded;library.markPreviewed(item)}else{library.previewFailed(item)}
         }
@@ -372,6 +375,7 @@ struct NativeMediaPresentation:View{
     let item:StudioItem
     let url:URL
     var fullScreen=false
+    var stage=false
     @State private var player:AVPlayer
     @State private var position=0.0
     @State private var length=0.0
@@ -390,8 +394,8 @@ struct NativeMediaPresentation:View{
     @State private var audioSetup=false
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
-    init(library:StudioLibrary,item:StudioItem,url:URL,fullScreen:Bool=false){
-        self.library=library;self.item=item;self.url=url;self.fullScreen=fullScreen
+    init(library:StudioLibrary,item:StudioItem,url:URL,fullScreen:Bool=false,stage:Bool=false){
+        self.library=library;self.item=item;self.url=url;self.fullScreen=fullScreen;self.stage=stage
         // Keep a single empty player; attach a source only for video or an explicit audio fallback.
         _player=State(initialValue:AVPlayer())
         #if targetEnvironment(simulator)
@@ -470,8 +474,8 @@ struct NativeMediaPresentation:View{
     private var audioSurface:some View{
         VStack(spacing:0){
             AudioVisualCanvas(prefs:prefs,levels:levels,playing:library.playing && position>0.25 && levels.amplitude>0.005,reduced:reduced)
-                .frame(height:fullScreen ? 340:216).accessibilityHidden(true)
-            if controls || !fullScreen || !prefs.autoHide{
+                .frame(maxHeight:stage ? .infinity:nil).frame(height:stage ? nil:(fullScreen ? 340:216)).accessibilityHidden(true)
+            if !stage && (controls || !fullScreen || !prefs.autoHide){
                 transport
                     .background(LinearGradient(colors:[Color.black.opacity(0.72),Color.black.opacity(0.94),Color.black],startPoint:.top,endPoint:.bottom))
                     .foregroundStyle(.white)
@@ -479,7 +483,7 @@ struct NativeMediaPresentation:View{
             }
         }
         .overlay(alignment:.topTrailing){
-            if !controls && fullScreen{showControlsButton}
+            if !stage && !controls && fullScreen{showControlsButton}
         }
         .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius:18))
@@ -488,7 +492,7 @@ struct NativeMediaPresentation:View{
     private var videoSurface:some View{
         VStack(spacing:6){
             StudioVideoSurface(player:player).frame(minHeight:200,maxHeight:fullScreen ? .infinity:300)
-            transport
+            if !stage{transport}
         }
     }
     @ViewBuilder private var mediaSurface:some View{

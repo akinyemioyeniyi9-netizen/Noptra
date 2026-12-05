@@ -46,7 +46,7 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
         }
     }
 }
-@Composable private fun PDFPresentation(file:File,foreground:Boolean,library:StudioLibrary,item:StudioItem,reduced:Boolean){
+@Composable private fun PDFPresentation(file:File,foreground:Boolean,library:StudioLibrary,item:StudioItem,reduced:Boolean,stage:Boolean=false){
     var page by remember(file){mutableIntStateOf(0)}
     var count by remember(file){mutableIntStateOf(0)}
     var rotate by remember(file){mutableIntStateOf(0)}
@@ -69,7 +69,7 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
     if(failed)Text("PDF unavailable: damaged, empty or password protected.")
     else if(result==null)CircularProgressIndicator()
     else{
-        Box(Modifier.fillMaxWidth().height(320.dp).clipToBounds(),contentAlignment=Alignment.Center){
+        Box((if(stage)Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(320.dp)).clipToBounds(),contentAlignment=Alignment.Center){
             val bitmap=result!!.bitmap
             val display=remember(bitmap,rotate){
                 if(rotate==0)bitmap else Bitmap.createBitmap(bitmap,0,0,bitmap.width,bitmap.height,android.graphics.Matrix().apply{postRotate(rotate.toFloat())},true)
@@ -87,6 +87,7 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
                     contentScale=ContentScale.Fit)
             }
         }
+        if(!stage){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             OutlinedButton(onClick={page--},enabled=page>0){Text("Previous")}
             TextButton(onClick={pageEntry=(page+1).toString();choosePage=true}){Text("Page "+(page+1)+" / "+count)}
@@ -100,7 +101,12 @@ private fun renderPDF(file:File,index:Int):RenderedPage{
         }
         TextButton(onClick={settings=true}){Text("Document preferences")}
         PlaybackTransport(library,toggle=p.automatic,ready=result!=null)
+        }
     }
+    // Page steps from the phone console when this page shows on an external screen.
+    val pageRequest=StageLink.pageRequest
+    val firstRequest=remember(file){pageRequest}
+    LaunchedEffect(pageRequest){if(stage&&pageRequest!=firstRequest&&count>0)page=StagePolicy.page(page,StageLink.pageStep,count)}
     if(choosePage)AlertDialog(onDismissRequest={choosePage=false},title={Text("Go to page")},text={OutlinedTextField(value=pageEntry,onValueChange={pageEntry=it.filter(Char::isDigit).take(9)},label={Text("Page 1–"+count)},singleLine=true)},confirmButton={TextButton(onClick={pageEntry.toIntOrNull()?.let{if(it in 1..count)page=it-1};choosePage=false},enabled=pageEntry.toIntOrNull()?.let{it in 1..count}==true){Text("Go")}},dismissButton={TextButton(onClick={choosePage=false}){Text("Cancel")}})
     if(settings)PlaybackPreferencesSheet(library,item.kind,item){settings=false}
     LaunchedEffect(library.playing,p.automatic,p.duration,foreground,count,settings,choosePage){
@@ -170,25 +176,29 @@ internal fun documentSections(file:File):List<String>{
         }
     }
 }
-@Composable internal fun DocumentPresentation(file:File,foreground:Boolean,library:StudioLibrary,item:StudioItem,reduced:Boolean=false){
+@Composable internal fun DocumentPresentation(file:File,foreground:Boolean,library:StudioLibrary,item:StudioItem,reduced:Boolean=false,stage:Boolean=false){
     val context=LocalContext.current
     var error by remember(file){mutableStateOf("")}
-    if(file.extension.equals("pdf",true)){PDFPresentation(file,foreground,library,item,reduced);return}
+    if(file.extension.equals("pdf",true)){PDFPresentation(file,foreground,library,item,reduced,stage);return}
     var loaded by remember(file){mutableStateOf(false)}
     val sections by produceState<List<String>>(emptyList(),file){
         val data=withContext(Dispatchers.IO){runCatching{documentSections(file)}}
         value=data.getOrDefault(emptyList());loaded=true
     }
     var section by remember(file){mutableIntStateOf(0)}
+    // Section steps from the phone console when this document shows on an external screen.
+    val pageRequest=StageLink.pageRequest
+    val firstRequest=remember(file){pageRequest}
+    LaunchedEffect(pageRequest){if(stage&&pageRequest!=firstRequest&&sections.isNotEmpty())section=StagePolicy.page(section,StageLink.pageStep,sections.size)}
     var outgoing by remember(file){mutableStateOf<StudioSnapshot?>(null)}
     var settings by remember{mutableStateOf(false)}
     val p=library.preferences(item)
     LaunchedEffect(sections,loaded,section){if(loaded){val text=sections.getOrNull(section);if(text!=null){outgoing=library.recordVisual(item.id+"-section-"+section,StudioSnapshot.TextFrame(text.take(65536)));library.markPreviewed(item)}else library.previewFailed(item)}}
     if(!loaded)CircularProgressIndicator()
     else if(sections.isNotEmpty()){
-        Text(if(file.extension.lowercase() in DocumentPolicy.textExtensions)"Text preview" else "Text-only extract · original layout and animations are not reproduced",style=MaterialTheme.typography.bodySmall)
+        if(!stage)Text(if(file.extension.lowercase() in DocumentPolicy.textExtensions)"Text preview" else "Text-only extract · original layout and animations are not reproduced",style=MaterialTheme.typography.bodySmall)
         StudioEntrance(p.transition,item.id+"-section-"+section,reduced,outgoing){Text(sections[section].ifBlank{"No readable text in this section"},modifier=Modifier.fillMaxWidth().heightIn(max=380.dp).verticalScroll(rememberScrollState()).padding(8.dp))}
-        if(sections.size>1){
+        if(!stage&&sections.size>1){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                 OutlinedButton(onClick={section--},enabled=section>0){Text("Previous")}
                 Text((section+1).toString()+" / "+sections.size,Modifier.padding(top=12.dp))
@@ -196,6 +206,7 @@ internal fun documentSections(file:File):List<String>{
             }
         }
     }else Text("This document is saved. A compatible installed application is needed for preview.")
+    if(!stage){
     OutlinedButton(onClick={
         runCatching{
             val uri=FileProvider.getUriForFile(context,context.packageName+".documents",file)
@@ -205,6 +216,7 @@ internal fun documentSections(file:File):List<String>{
     if(error.isNotEmpty())Text(error)
     PlaybackTransport(library,toggle=sections.isNotEmpty()&&p.automatic,ready=sections.isNotEmpty())
     TextButton(onClick={settings=true}){Text("Document preferences")}
+    }
     if(settings)PlaybackPreferencesSheet(library,item.kind,item){settings=false}
     LaunchedEffect(library.playing,p.automatic,p.duration,foreground,sections,settings){
         while(library.selected?.id==item.id&&library.playing&&p.automatic&&foreground&&sections.isNotEmpty()&&!settings){

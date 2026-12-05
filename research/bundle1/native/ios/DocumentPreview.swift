@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import PDFKit
 import QuickLook
 import UIKit
@@ -21,6 +22,7 @@ struct PDFPageSurface: UIViewRepresentable {
 }
 struct PDFPresentation:View {
     let url:URL
+    var stage=false
     @State private var document:PDFDocument?
     @State private var page=0
     @State private var rotate=0
@@ -34,7 +36,8 @@ struct PDFPresentation:View {
     var body:some View {
         VStack(spacing:10){
             if let document=document,document.pageCount>0,!document.isLocked {
-                PDFPageSurface(document:document,page:page).rotationEffect(.degrees(Double(rotate))).frame(minHeight:240).clipped().modifier(StudioEntrance(style:library.preferences(item).transition,identity:item.id.uuidString+"-page-"+String(page),outgoing:outgoing))
+                PDFPageSurface(document:document,page:page).rotationEffect(.degrees(Double(rotate))).frame(minHeight:240,maxHeight:stage ? .infinity:nil).clipped().modifier(StudioEntrance(style:library.preferences(item).transition,identity:item.id.uuidString+"-page-"+String(page),outgoing:outgoing))
+                if !stage{
                 HStack {
                     Button {page=max(0,page-1)} label:{Image(systemName:"chevron.left").frame(width:44,height:44)}.disabled(page==0).accessibilityLabel("Previous page")
                     Spacer()
@@ -48,6 +51,7 @@ struct PDFPresentation:View {
                     Button{settings=true}label:{Label("Preferences",systemImage:"slider.horizontal.3")}
                 }.font(.callout)
                 PlaybackTransport(library:library,item:item,toggle:library.preferences(item).automatic)
+                }
             } else {ContentUnavailableView("PDF unavailable",systemImage:"doc.badge.ellipsis",description:Text("The file may be damaged, empty or password protected."))}
         }
         .task(id:url){document=PDFDocument(url:url);page=0;if let doc=document,!doc.isLocked,doc.pageCount>0,doc.page(at:0) != nil{library.markPreviewed(item)}else{library.previewFailed(item)}}
@@ -73,6 +77,11 @@ struct PDFPresentation:View {
             }
         }
         .onChange(of:phase){_,v in if v != .active{library.playing=false}}
+        // Page steps from the phone console when this page shows on an external screen.
+        .onReceive(StageLink.shared.$pageRequest.dropFirst()){_ in
+            guard stage,let doc=document else{return}
+            page=StagePolicy.page(page,step:StageLink.shared.pageStep,count:doc.pageCount)
+        }
     }
 }
 private struct QuickLookSurface:UIViewControllerRepresentable {
@@ -95,13 +104,14 @@ struct DocumentPresentation:View {
     let url:URL
     @ObservedObject var library:StudioLibrary
     let item:StudioItem
+    var stage=false
     @State private var settings=false
     @State private var text:String?
     @State private var outgoing:StudioSnapshot?
     @State private var failed=false
     var body:some View {
         let ext=url.pathExtension.lowercased()
-        if ext=="pdf"{PDFPresentation(url:url,library:library,item:item)}
+        if ext=="pdf"{PDFPresentation(url:url,stage:stage,library:library,item:item)}
         else { VStack(spacing:10){
         if DocumentPolicy.textExtensions.contains(ext) {
             ScrollView([.vertical,.horizontal]){
@@ -130,9 +140,11 @@ struct DocumentPresentation:View {
                 ShareLink(item:url){Label("Open or share file",systemImage:"square.and.arrow.up")}.task{library.previewFailed(item)}
             }
         }
+        if !stage{
         PlaybackTransport(library:library,item:item,toggle:false)
         Button{settings=true}label:{Label("Document preferences",systemImage:"slider.horizontal.3")}.buttonStyle(.bordered)
         Text("Manual advancement for this preview").font(.caption).foregroundStyle(.secondary)
+        }
         }.sheet(isPresented:$settings){PlaybackPreferencesSheet(library:library,kind:.document,item:item)}
         }
     }

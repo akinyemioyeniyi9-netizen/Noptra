@@ -6,6 +6,7 @@ private let graphite = midnight
 private let optical = glacial
 
 @main struct SkimeProbeApp: App {
+    @UIApplicationDelegateAdaptor(SkimeAppDelegate.self) private var appDelegate
     var body: some Scene { WindowGroup { RootView() } }
 }
 
@@ -99,7 +100,7 @@ struct RootView: View {
             if let route=PreviewRoute.fixture{await prepareAuditFixture(route)}
             #endif
         }
-        .onChange(of:phase) { _, new in if new != .active { stopLaunchSound(); library.endPresentation();lab.stop("Application inactive") } }
+        .onChange(of:phase) { _, new in StageLink.shared.phase=new; if new != .active { stopLaunchSound(); library.endPresentation();lab.stop("Application inactive") } }
         .onChange(of:reduced) { _, value in if value { stopLaunchSound() } }
         .onChange(of:tab) { _, _ in lab.stop("Left laboratory") }
         .onReceive(NotificationCenter.default.publisher(for:ProcessInfo.thermalStateDidChangeNotification)) { _ in lab.checkSafety() }

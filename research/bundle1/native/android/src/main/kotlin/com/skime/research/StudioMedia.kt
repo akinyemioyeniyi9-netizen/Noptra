@@ -310,14 +310,17 @@ internal class StudioLibrary(context:Context) {
     }
 }
 
-@Composable private fun SelectedPreview(item:StudioItem,library:StudioLibrary,foreground:Boolean,fullScreen:Boolean=false,reduced:Boolean=false){
+// Stage: content only, for an external screen. Controls stay on the phone.
+@Composable internal fun SelectedPreview(item:StudioItem,library:StudioLibrary,foreground:Boolean,fullScreen:Boolean=false,reduced:Boolean=false,stage:Boolean=false){
     val context=LocalContext.current
     key(item.id,library.restart){
         when(item.kind){
-            MediaKind.PHOTO -> library.file(item)?.let{ImagePresentation(it,item,library,foreground,fullScreen,reduced)} ?: Text("Photo unavailable")
-            MediaKind.VIDEO,MediaKind.AUDIO -> library.file(item)?.let{NativeMediaPresentation(it,item,library,foreground,fullScreen,reduced)} ?: Text("Media unavailable")
-            MediaKind.DOCUMENT -> library.file(item)?.let{DocumentPresentation(it,foreground,library,item,reduced)} ?: Text("Document unavailable")
-            MediaKind.YOUTUBE -> {
+            MediaKind.PHOTO -> library.file(item)?.let{ImagePresentation(it,item,library,foreground,fullScreen,reduced,stage)} ?: Text("Photo unavailable")
+            MediaKind.VIDEO,MediaKind.AUDIO -> library.file(item)?.let{NativeMediaPresentation(it,item,library,foreground,fullScreen,reduced,stage)} ?: Text("Media unavailable")
+            MediaKind.DOCUMENT -> library.file(item)?.let{DocumentPresentation(it,foreground,library,item,reduced,stage)} ?: Text("Document unavailable")
+            MediaKind.YOUTUBE -> if(stage){
+                Text("This YouTube video opens on the phone.",color=Color.White,style=MaterialTheme.typography.titleMedium)
+            }else{
                 Text("External player · advance manually when finished.")
                 Button(onClick={
                     val url=VideoLinks.canonical(item.location)
@@ -348,6 +351,10 @@ internal class StudioLibrary(context:Context) {
     var link by remember{mutableStateOf("")}
     var source by remember{mutableStateOf("")}
     var presenting by remember{mutableStateOf(false)}
+    // A new presenter per presentation, shared by the phone and an external screen.
+    val presenter=remember(presenting){PresenterState()}
+    val display=rememberPresentationDisplay()
+    ExternalStageHost(display,library,presenter,presenting,foreground,reduced)
     val haptic=LocalHapticFeedback.current
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
         if(uris.isNotEmpty()){busy=true;scope.launch{try{uris.forEach{uri->try{library.addFile(uri)}catch(e:Exception){library.message=e.message ?: "Import failed"}}}finally{busy=false}}}
@@ -411,7 +418,7 @@ internal class StudioLibrary(context:Context) {
     QueueList(library)
     // Start projection stays distinct from Play and Present, disabled until a validated optical mechanism exists.
     Button(onClick={},enabled=false,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Start projection")}
-    Text("Projection onto a wall is not available on this device. Preview and full screen present on this phone only.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Projection onto a wall is not available on this device. Full screen presents on this phone or on a connected screen.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     if(source.isNotEmpty()){
         ModalBottomSheet(onDismissRequest={source=""}){
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
@@ -439,11 +446,13 @@ internal class StudioLibrary(context:Context) {
         }
     }
     if(presenting&&selected!=null){
-        Dialog(onDismissRequest={presenting=false;library.endPresentation()},properties=DialogProperties(usePlatformDefaultWidth=false)){
+        if(display!=null)Dialog(onDismissRequest={presenting=false;library.endPresentation()},properties=DialogProperties(usePlatformDefaultWidth=false)){
+            // An external screen shows the content; the phone becomes the remote.
+            StageConsole(library,presenter,selected,done={presenting=false;library.endPresentation()})
+        }else Dialog(onDismissRequest={presenting=false;library.endPresentation()},properties=DialogProperties(usePlatformDefaultWidth=false)){
             ProjectorModeEffect(library.projectorMode||library.projection.dark)
             val projection=library.projection
             val density=androidx.compose.ui.platform.LocalDensity.current.density
-            val presenter=remember{PresenterState()}
             Box(Modifier.fillMaxSize()){
             Surface(Modifier.fillMaxSize(),color=if(projection.dark)Color.Black else MaterialTheme.colorScheme.background,contentColor=if(projection.dark)Color.White else MaterialTheme.colorScheme.onBackground){
                 Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
