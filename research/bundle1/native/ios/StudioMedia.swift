@@ -378,6 +378,18 @@ struct ProjectorScreen:View {
                         if !presenting{StudioPreview(library:library,item:item,url:url).id("\(item.id)-\(library.restart)")}
                     }
                 }
+                // Unlocked by a successful preview; a separate, explicit action that sends this item to the active projection mode.
+                let previewed=library.isPreviewed(item)
+                let projectReady=previewed && !library.automaticPreparing && library.presentationTarget?.id==item.id
+                Button{library.beginPresentation();presenting=library.presentationActive}label:{
+                    Label(stage.connected ? "Send to screen":library.projection.mode == .lens ? "Begin lens projection":"Start projection",systemImage:"dot.radiowaves.left.and.right").font(.headline).frame(maxWidth:.infinity,minHeight:48)
+                }.buttonStyle(StudioPrimaryButtonStyle()).disabled(!projectReady)
+                Text(!previewed ? "Preview this item first. Projection unlocks after a successful preview.":
+                     !projectReady ? "Finish the next item or cancel Present next to project this item.":
+                     stage.connected ? "Sends this item to your connected screen. Your phone becomes the remote.":
+                     library.projection.mode == .lens ? "Lens mode: shows black and white content for a magnifier you supply. Hold the lens in front of the screen.":
+                     "Shows this item full screen on this phone. Connect a screen or pico projector, or use Lens mode. The phone cannot project by itself.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }.id("preview").animation(reduced ? nil:.spring(response:SkimeTokens.motionBase+0.1,dampingFraction:0.85),value:library.pendingNext?.id).animation(reduced ? nil:.spring(response:SkimeTokens.motionBase+0.1,dampingFraction:0.85),value:library.confirmedNext?.id)
             .sensoryFeedback(.impact(weight:.medium),trigger:library.presentationActive)
         }else{
@@ -415,9 +427,6 @@ struct ProjectorScreen:View {
                 if library.selected != nil{Text("Up next").font(.title3.weight(.semibold))}
                 if library.items.isEmpty{Text("Imported content will appear here.").font(.callout).foregroundStyle(.secondary).padding(.vertical,10)}
                 QueueList(library:library,onOpen:{withAnimation(reduced ? nil:.easeInOut(duration:0.25)){scroll.scrollTo("preview",anchor:.top)}})
-                // Start projection stays distinct from Play and Present, disabled until a validated optical mechanism exists.
-                Button{}label:{Label("Start projection",systemImage:"dot.radiowaves.left.and.right").font(.headline).frame(maxWidth:.infinity,minHeight:48)}.buttonStyle(.bordered).disabled(true)
-                Label("Projection onto a wall is not available on this device. Full screen presents on this phone or on a connected screen.",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).padding(.vertical,8)
             }.padding(16)
         }
         .onChange(of:library.pendingNext?.id){_,id in if id != nil{withAnimation(reduced ? nil:.easeInOut(duration:0.25)){scroll.scrollTo("preview",anchor:.top)}}}
