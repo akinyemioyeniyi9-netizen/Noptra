@@ -14,6 +14,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import android.content.Intent
+import android.hardware.display.DisplayManager
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +38,8 @@ internal fun Modifier.projectionTransform(settings:ProjectionSettings,density:Fl
     var adjust by remember{mutableStateOf(false)}
     var pattern by remember{mutableStateOf(false)}
     val settings=library.projection
+    val screens=rememberExternalDisplayCount()
+    val context=LocalContext.current
     Surface(shape=RoundedCornerShape(SkimeTokens.radiusCard),tonalElevation=2.dp,modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text("Projection",style=MaterialTheme.typography.titleLarge)
@@ -43,6 +49,13 @@ internal fun Modifier.projectionTransform(settings:ProjectionSettings,density:Fl
                 }
             }
             Text(settings.mode.summary,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Column(Modifier.weight(1f)){
+                    Text(if(screens>0)"External screen connected" else "No external screen",style=MaterialTheme.typography.titleMedium)
+                    Text(if(screens>0)"Presenting full screen shows on the connected screen." else "Connect over USB-C or HDMI, or cast this screen.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                OutlinedButton(onClick={runCatching{context.startActivity(Intent(Settings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}.onFailure{library.message="Casting is not available on this device. Use a USB-C or HDMI display."}},modifier=Modifier.heightIn(min=48.dp)){Text("Cast")}
+            }
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 OutlinedButton(onClick={adjust=true},modifier=Modifier.heightIn(min=48.dp)){Text("Adjust")}
                 OutlinedButton(onClick={pattern=true},modifier=Modifier.heightIn(min=48.dp)){Text("Test pattern")}
@@ -99,4 +112,23 @@ internal fun Modifier.projectionTransform(settings:ProjectionSettings,density:Fl
             TextButton(onClick=close,modifier=Modifier.align(Alignment.TopEnd).systemBarsPadding().heightIn(min=48.dp)){Text("Done",color=Color.White)}
         }
     }
+}
+
+// Counts connected presentation displays (HDMI, USB-C, Cast or wireless display) and updates when they change.
+@Composable internal fun rememberExternalDisplayCount():Int{
+    val context=LocalContext.current
+    var count by remember{mutableIntStateOf(0)}
+    DisposableEffect(context){
+        val manager=context.getSystemService(DisplayManager::class.java)
+        fun refresh(){count=manager?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)?.size ?: 0}
+        refresh()
+        val listener=object:DisplayManager.DisplayListener{
+            override fun onDisplayAdded(displayId:Int){refresh()}
+            override fun onDisplayRemoved(displayId:Int){refresh()}
+            override fun onDisplayChanged(displayId:Int){refresh()}
+        }
+        manager?.registerDisplayListener(listener,null)
+        onDispose{manager?.unregisterDisplayListener(listener)}
+    }
+    return count
 }

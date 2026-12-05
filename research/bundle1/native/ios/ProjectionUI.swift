@@ -1,4 +1,5 @@
 import SwiftUI
+import AVKit
 
 // Applies mirror, flip and keystone to presented content.
 struct ProjectionTransform:ViewModifier {
@@ -18,6 +19,7 @@ struct ProjectionCard:View {
     @ObservedObject var library:StudioLibrary
     @State private var adjust=false
     @State private var pattern=false
+    @StateObject private var output=ExternalOutputMonitor()
     var body:some View {
         VStack(alignment:.leading,spacing:10){
             Text("Projection").font(.title3.weight(.semibold))
@@ -25,6 +27,14 @@ struct ProjectionCard:View {
                 ForEach(ProjectionMode.allCases,id:\.self){Text($0.label).tag($0)}
             }.pickerStyle(.segmented).frame(minHeight:44)
             Text(library.projection.mode.summary).font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing:8){
+                VStack(alignment:.leading,spacing:2){
+                    Text(output.connected ? "External screen connected":"No external screen").font(.headline)
+                    Text(output.connected ? "Presenting full screen shows on the connected screen.":"Connect over USB-C or HDMI, or use AirPlay.").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength:4)
+                AirPlayPicker().frame(width:44,height:44).accessibilityLabel("Choose AirPlay screen")
+            }
             HStack(spacing:8){
                 Button("Adjust"){adjust=true}.buttonStyle(.bordered).frame(minHeight:44)
                 Button("Test pattern"){pattern=true}.buttonStyle(.bordered).frame(minHeight:44)
@@ -96,4 +106,28 @@ struct TestPatternView:View {
         .statusBarHidden(true).persistentSystemOverlays(.hidden)
         .onAppear{UIApplication.shared.isIdleTimerDisabled=true}.onDisappear{UIApplication.shared.isIdleTimerDisabled=false}
     }
+}
+
+// Tracks connected external screens (wired video or AirPlay mirroring).
+@MainActor final class ExternalOutputMonitor:ObservableObject {
+    @Published private(set) var connected=false
+    private var tokens:[NSObjectProtocol]=[]
+    init(){
+        refresh()
+        let center=NotificationCenter.default
+        for name in [UIScreen.didConnectNotification,UIScreen.didDisconnectNotification]{
+            tokens.append(center.addObserver(forName:name,object:nil,queue:.main){[weak self] _ in Task{@MainActor in self?.refresh()}})
+        }
+    }
+    private func refresh(){connected=UIScreen.screens.count>1}
+}
+// System AirPlay route picker.
+struct AirPlayPicker:UIViewRepresentable {
+    func makeUIView(context:Context)->AVRoutePickerView{
+        let view=AVRoutePickerView()
+        view.prioritizesVideoDevices=true
+        view.tintColor=UIColor(glacial)
+        return view
+    }
+    func updateUIView(_ view:AVRoutePickerView,context:Context){}
 }
