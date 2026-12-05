@@ -94,6 +94,9 @@ internal fun Modifier.projectionTransform(settings:ProjectionSettings,density:Fl
             Text("Lens distortion (stills): ${settings.lensWarp}")
             Slider(value=settings.lensWarp.toFloat(),onValueChange={library.updateProjection(settings.copy(lensWarp=it.toInt()))},valueRange=-30f..30f,modifier=Modifier.semantics{contentDescription="Lens distortion correction"})
             Text("Set it until the test pattern grid looks straight through your lens.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Edge evenness (stills): ${settings.evenness}%")
+            Slider(value=settings.evenness.toFloat(),onValueChange={library.updateProjection(settings.copy(evenness=it.toInt()))},valueRange=20f..100f,modifier=Modifier.semantics{contentDescription="Edge evenness"})
+            Text("100 leaves the picture as is. Lower it to the edge brightness the Projection Lab measured, to even out dim lens edges. It costs some light.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Lens and plain wall start with a lift because phone screens are dim at a distance.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick={library.updateProjection(settings.withMode(settings.mode))}){Text("Reset to ${settings.mode.label} defaults")}
             Button(onClick={adjust=false},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Done")}

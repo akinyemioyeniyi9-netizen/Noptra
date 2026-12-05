@@ -25,25 +25,26 @@ internal data class ProjectionSettings(
     val contrast:Int=0,
     val brightness:Int=0,
     val sharpen:Int=0,
-    val lensWarp:Int=0
+    val lensWarp:Int=0,
+    val evenness:Int=100
 ){
     val dark get()=mode!=ProjectionMode.SCREEN
     val scaleX get()=if(mirror)-1f else 1f
     val scaleY get()=if(flip)-1f else 1f
-    fun normalized()=copy(keystoneH=keystoneH.coerceIn(-30,30),keystoneV=keystoneV.coerceIn(-30,30),margin=margin.coerceIn(0,48),contrast=contrast.coerceIn(-20,40),brightness=brightness.coerceIn(-20,20),sharpen=sharpen.coerceIn(0,100),lensWarp=lensWarp.coerceIn(-30,30))
+    fun normalized()=copy(keystoneH=keystoneH.coerceIn(-30,30),keystoneV=keystoneV.coerceIn(-30,30),margin=margin.coerceIn(0,48),contrast=contrast.coerceIn(-20,40),brightness=brightness.coerceIn(-20,20),sharpen=sharpen.coerceIn(0,100),lensWarp=lensWarp.coerceIn(-30,30),evenness=evenness.coerceIn(20,100))
     // A single convex lens inverts the image, so the lens preset pre-rotates content by 180 degrees (mirror + flip).
     fun withMode(next:ProjectionMode)=when(next){
         ProjectionMode.SCREEN->ProjectionSettings()
         ProjectionMode.LENS->ProjectionSettings(next,mirror=true,flip=true,margin=16,contrast=25,brightness=10,sharpen=40)
         ProjectionMode.WALL->ProjectionSettings(next,margin=8,contrast=15,brightness=5,sharpen=30)
     }
-    fun encode()=listOf(mode.name,mirror,flip,keystoneH,keystoneV,margin,contrast,brightness,sharpen,lensWarp).joinToString("|")
+    fun encode()=listOf(mode.name,mirror,flip,keystoneH,keystoneV,margin,contrast,brightness,sharpen,lensWarp,evenness).joinToString("|")
     companion object{
         fun decode(text:String?):ProjectionSettings{
             val p=text?.split("|") ?: return ProjectionSettings()
-            if(p.size!=6&&p.size!=8&&p.size!=9&&p.size!=10)return ProjectionSettings()
+            if(p.size!=6&&p.size!=8&&p.size!=9&&p.size!=10&&p.size!=11)return ProjectionSettings()
             val mode=ProjectionMode.values().firstOrNull{it.name==p[0]} ?: return ProjectionSettings()
-            return ProjectionSettings(mode,p[1]=="true",p[2]=="true",p[3].toIntOrNull() ?: 0,p[4].toIntOrNull() ?: 0,p[5].toIntOrNull() ?: 0,p.getOrNull(6)?.toIntOrNull() ?: 0,p.getOrNull(7)?.toIntOrNull() ?: 0,p.getOrNull(8)?.toIntOrNull() ?: 0,p.getOrNull(9)?.toIntOrNull() ?: 0).normalized()
+            return ProjectionSettings(mode,p[1]=="true",p[2]=="true",p[3].toIntOrNull() ?: 0,p[4].toIntOrNull() ?: 0,p[5].toIntOrNull() ?: 0,p.getOrNull(6)?.toIntOrNull() ?: 0,p.getOrNull(7)?.toIntOrNull() ?: 0,p.getOrNull(8)?.toIntOrNull() ?: 0,p.getOrNull(9)?.toIntOrNull() ?: 0,p.getOrNull(10)?.toIntOrNull() ?: 100).normalized()
         }
     }
 }
@@ -97,6 +98,27 @@ internal object LensWarp {
             val (sx,sy)=source(nx,ny,k)
             val ix=((sx+1f)/2f*width).toInt();val iy=((sy+1f)/2f*height).toInt()
             out[y*width+x]=if(ix in 0 until width&&iy in 0 until height)pixels[iy*width+ix] else 0xFF000000.toInt()
+        }
+        return out
+    }
+}
+// Edge evenness: a magnifier lens leaves the picture edges dimmer than the centre. Dimming the centre toward the edges
+// evens it out at the cost of some light. `ratio` is the measured edge-to-centre brightness in percent (100 = already even).
+internal object Evenness {
+    // Multiplier 0..1 at normalised radius rho (0 centre, 1 edge): the centre is dimmed to match the edges. Same model as the Projection Lab's evenness correction.
+    fun gain(rho:Float,ratio:Int):Float{
+        val r=ratio.coerceIn(20,100)/100f;val d=rho.coerceIn(0f,1f)
+        return minOf(1f,r/(1f-(1f-r)*d*d))
+    }
+    fun apply(pixels:IntArray,width:Int,height:Int,ratio:Int):IntArray{
+        if(ratio>=100||width<2||height<2||pixels.size<width*height)return pixels
+        val out=IntArray(width*height)
+        for(y in 0 until height)for(x in 0 until width){
+            val nx=kotlin.math.abs((x+0.5f)/width*2f-1f);val ny=kotlin.math.abs((y+0.5f)/height*2f-1f)
+            val g=gain(maxOf(nx,ny),ratio)
+            val c=pixels[y*width+x]
+            fun ch(shift:Int)=(((c shr shift) and 255)*g).toInt().coerceIn(0,255)
+            out[y*width+x]=(c and 0xFF000000.toInt()) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
         }
         return out
     }
