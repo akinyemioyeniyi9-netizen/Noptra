@@ -388,7 +388,9 @@ struct ProjectorScreen:View {
                 if library.selected != nil{Text("Up next").font(.title3.weight(.semibold))}
                 if library.items.isEmpty{Text("Imported content will appear here.").font(.callout).foregroundStyle(.secondary).padding(.vertical,10)}
                 QueueList(library:library,onOpen:{withAnimation(reduced ? nil:.easeInOut(duration:0.25)){scroll.scrollTo("preview",anchor:.top)}})
-                Label("Physical projection unavailable on this device",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).padding(.vertical,8)
+                // Start projection stays distinct from Play and Present, disabled until a validated optical mechanism exists.
+                Button{}label:{Label("Start projection",systemImage:"dot.radiowaves.left.and.right").font(.headline).frame(maxWidth:.infinity,minHeight:48)}.buttonStyle(.bordered).disabled(true)
+                Label("Projection onto a wall is not available on this device. Preview and full screen present on this phone only.",systemImage:"info.circle").font(.footnote).foregroundStyle(.secondary).padding(.vertical,8)
             }.padding(16)
         }
         .onChange(of:library.pendingNext?.id){_,id in if id != nil{withAnimation(reduced ? nil:.easeInOut(duration:0.25)){scroll.scrollTo("preview",anchor:.top)}}}
@@ -422,7 +424,7 @@ struct ProjectorScreen:View {
         .fullScreenCover(isPresented:$presenting,onDismiss:{library.endPresentation()}){
             if let item=library.selected,let url=library.url(item){
                 VStack(spacing:12){
-                    HStack{if item.kind != .audio{Text(item.name).font(.headline).lineLimit(2)};Spacer();Button("Choose next"){library.endPresentation();presenting=false};Button("Done"){library.endPresentation();presenting=false}.padding(10)}.padding(.horizontal)
+                    HStack{if item.kind != .audio{Text(item.name).font(.headline).lineLimit(2)};Spacer();Button("Done"){library.endPresentation();presenting=false}.frame(minWidth:44,minHeight:44)}.padding(.horizontal)
                     if library.automaticPreparing{ProgressView("Preparing next preview…").padding(8)}
                     if item.kind == .video{
                         StudioPreview(library:library,item:item,url:url,fullScreen:true).id("\(item.id)-\(library.restart)").frame(maxWidth:.infinity,maxHeight:.infinity)

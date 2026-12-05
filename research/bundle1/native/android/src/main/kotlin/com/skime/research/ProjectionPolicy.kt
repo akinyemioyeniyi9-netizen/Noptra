@@ -7,7 +7,7 @@ import kotlin.math.sqrt
 internal object ProjectorGeometry {
     val widthCM=14.0*2.54*16/sqrt(337.0)
     val heightCM=14.0*2.54*9/sqrt(337.0)
-    fun horizontalFov(distance:Double)=2*atan(widthCM/(2*distance.coerceIn(20.0,50.0)))*180/Math.PI
+    fun horizontalFov(distance:Double)=2*atan(widthCM/(2*distance.coerceIn(5.0,50.0)))*180/Math.PI
 }
 internal object VideoLinks {
     fun canonical(input:String):String? = runCatching {

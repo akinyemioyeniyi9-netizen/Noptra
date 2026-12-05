@@ -402,7 +402,9 @@ internal class StudioLibrary(context:Context) {
     if(selected!=null)Text("Up next",style=MaterialTheme.typography.titleLarge)
     if(library.items.isEmpty())Text("Imported content will appear here.",color=MaterialTheme.colorScheme.onSurfaceVariant)
     QueueList(library)
-    Text("Physical projection unavailable on this device",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    // Start projection stays distinct from Play and Present, disabled until a validated optical mechanism exists.
+    Button(onClick={},enabled=false,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Start projection")}
+    Text("Projection onto a wall is not available on this device. Preview and full screen present on this phone only.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     if(source.isNotEmpty()){
         ModalBottomSheet(onDismissRequest={source=""}){
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
@@ -433,7 +435,7 @@ internal class StudioLibrary(context:Context) {
         Dialog(onDismissRequest={presenting=false;library.endPresentation()},properties=DialogProperties(usePlatformDefaultWidth=false)){
             Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
                 Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){if(selected.kind!=MediaKind.AUDIO)Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)else Spacer(Modifier.weight(1f));TextButton(onClick={presenting=false;library.endPresentation()}){Text("Choose next")};TextButton(onClick={presenting=false;library.endPresentation()}){Text("Done")}}
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){if(selected.kind!=MediaKind.AUDIO)Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)else Spacer(Modifier.weight(1f));TextButton(onClick={presenting=false;library.endPresentation()},modifier=Modifier.heightIn(min=48.dp)){Text("Done")}}
                     if(library.automaticPreparing){CircularProgressIndicator();Text("Preparing next preview…")}
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){SelectedPreview(selected,library,foreground,true,reduced)}
                 }
