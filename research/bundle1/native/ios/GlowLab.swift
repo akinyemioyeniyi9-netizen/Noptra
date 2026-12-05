@@ -23,7 +23,7 @@ final class FrontLumaSampler:NSObject,AVCaptureVideoDataOutputSampleBufferDelega
         return await withCheckedContinuation{continuation in
             queue.async{
                 self.session.beginConfiguration()
-                self.session.sessionPreset=.low
+                self.session.sessionPreset = .low
                 if self.session.canAddInput(input){self.session.addInput(input)}
                 let output=AVCaptureVideoDataOutput()
                 output.alwaysDiscardsLateVideoFrames=true
@@ -94,7 +94,7 @@ enum GlowFrame:Equatable {
     func startPicture(index:Int,gap:Double){guard !running else{return};task=Task{await self.picture(index:index,gap:gap)}}
 
     private func begin(){
-        running=true;frame=.black
+        running=true;frame = .black
         savedBrightness=screen?.brightness ?? 0.5
         screen?.brightness=1
         UIApplication.shared.isIdleTimerDisabled=true
@@ -104,7 +104,7 @@ enum GlowFrame:Equatable {
         screen?.brightness=savedBrightness
         UIApplication.shared.isIdleTimerDisabled=false
         sampler?.stop();sampler=nil
-        frame=.black;running=false
+        frame = .black;running=false
     }
     private func hold(_ seconds:Double) async->Bool{
         try? await Task.sleep(for:.seconds(seconds))
@@ -115,9 +115,9 @@ enum GlowFrame:Equatable {
         begin()
         let camera=FrontLumaSampler();sampler=camera
         guard await camera.start() else{end("The front camera is not available or was declined, so nothing was measured.");return false}
-        frame=.hint(hint)
+        frame = .hint(hint)
         guard await hold(GlowPolicy.countdown) else{end("Stopped before measuring.");return false}
-        frame=.white
+        frame = .white
         guard await hold(GlowPolicy.settle) else{end("Stopped before measuring.");return false}
         camera.lockExposure()
         guard await hold(0.3) else{end("Stopped before measuring.");return false}
@@ -158,9 +158,9 @@ enum GlowFrame:Equatable {
     private func picture(index:Int,gap:Double) async{
         begin()
         let zones=GlowPolicy.zones(gapCM:gap)
-        frame=.hint("Hold the screen facing a plain wall, \(Int(gap)) cm away, in a dim room.")
+        frame = .hint("Hold the screen facing a plain wall, \(Int(gap)) cm away, in a dim room.")
         guard await hold(GlowPolicy.countdown) else{end("Stopped before showing.");return}
-        frame=.picture(index,gap)
+        frame = .picture(index,gap)
         guard await hold(GlowPolicy.pictureSeconds) else{end("Stopped while showing.");return}
         end("Showed \"\(GlowPolicy.pictures[min(index,GlowPolicy.pictures.count-1)].name)\" as \(zones.cols) × \(zones.rows) coarse zones at \(Int(gap)) cm. Not measured.")
     }
