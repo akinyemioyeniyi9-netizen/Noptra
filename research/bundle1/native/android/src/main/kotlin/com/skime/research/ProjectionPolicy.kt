@@ -55,6 +55,43 @@ internal object StagePolicy {
     // Clamps a page step from the phone console to the document's page range.
     fun page(current:Int,step:Int,count:Int)=if(count>0)(current+step).coerceIn(0,count-1) else 0
 }
+// Projection Lab: pure measurement rules. The back camera only senses light; it never projects.
+internal object ProjectionLabPolicy {
+    const val BURST_MS=2000L
+    val rates=listOf(2,5,10,20)
+    fun rateAllowed(rate:Int)=rate in rates
+    // Throw ratio a lens or projector needs for the 14-inch target image at this distance.
+    fun throwRatio(distanceCM:Double)=if(distanceCM.isFinite()&&distanceCM>0)distanceCM/ProjectorGeometry.widthCM else null
+    // Camera2 LENS_FOCUS_DISTANCE is in dioptres.
+    fun distanceCM(diopters:Double)=if(diopters.isFinite()&&diopters>0)100/diopters else null
+    // Angle between the camera axis and the wall's normal: 0 means square-on.
+    fun angleDegrees(normalDot:Double)=if(normalDot.isFinite())Math.toDegrees(kotlin.math.acos(kotlin.math.abs(normalDot).coerceAtMost(1.0))) else null
+    // Camera-axis elevation from TYPE_GRAVITY (vector points up): 0 is level, negative points down.
+    fun elevationDegrees(gravityZ:Double,magnitude:Double)=if(magnitude.isFinite()&&magnitude>0&&gravityZ.isFinite())Math.toDegrees(kotlin.math.asin((-gravityZ/magnitude).coerceIn(-1.0,1.0))) else null
+    // Mean luma, 0 to 100.
+    fun brightness(luma:IntArray)=if(luma.isEmpty())null else luma.sum().toDouble()/luma.size/255*100
+    // Mean absolute neighbour difference on a small luma grid, 0 to 100: higher means sharper.
+    fun sharpness(luma:IntArray,width:Int,height:Int):Double?{
+        if(width<2||height<2||luma.size<width*height)return null
+        var total=0L;var count=0
+        for(y in 0 until height-1)for(x in 0 until width-1){
+            val v=luma[y*width+x]
+            total+=kotlin.math.abs(v-luma[y*width+x+1])+kotlin.math.abs(v-luma[(y+1)*width+x]);count+=2
+        }
+        return (total.toDouble()/count/255*400).coerceAtMost(100.0)
+    }
+    // Counts flashes in a brightness trace with hysteresis between 40% and 60% of its range.
+    fun flashes(samples:List<Double>):Int{
+        val values=samples.filter{it.isFinite()}
+        val low=values.minOrNull() ?: return 0;val high=values.maxOrNull() ?: return 0
+        if(high-low<2)return 0
+        val up=low+(high-low)*0.6;val down=low+(high-low)*0.4
+        var on=false;var count=0
+        for(v in values){if(!on&&v>=up){on=true;count++}else if(on&&v<=down)on=false}
+        return count
+    }
+    fun observedRate(flashes:Int,seconds:Double)=if(seconds>0&&seconds.isFinite())flashes/seconds else 0.0
+}
 internal object VideoLinks {
     fun canonical(input:String):String? = runCatching {
         val u=URI(input.trim())

@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
     var tab by remember { mutableIntStateOf(previewTab ?: 0) }
     var checks by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf(false) }
+    var projectionLab by remember { mutableStateOf(false) }
     val context=androidx.compose.ui.platform.LocalContext.current
     val auditRoute=auditFixtureRoute(context)
     LaunchedEffect(auditRoute){if(auditRoute!=null)library.prepareAuditFixture(auditRoute)}
@@ -103,14 +104,14 @@ class MainActivity : ComponentActivity() {
         Scaffold(topBar={
             Surface(color=MaterialTheme.colorScheme.surface) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
-                    if(checks||notes)TextButton(onClick={lab.stop("Left device checks");checks=false;notes=false}){Text("Back")}
-                    Text(if(tab==0)"Skime" else if(tab==1)"Library" else if(checks)"Device checks" else if(notes)"Observations" else "Settings",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                    if(checks||notes||projectionLab)TextButton(onClick={lab.stop("Left device checks");checks=false;notes=false;projectionLab=false}){Text("Back")}
+                    Text(if(tab==0)"Skime" else if(tab==1)"Library" else if(checks)"Device checks" else if(notes)"Observations" else if(projectionLab)"Projection Lab" else "Settings",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                 }
             }
         },bottomBar={Column{
             if(lab.engaged)Button(onClick={lab.stop("Manual stop")},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error),modifier=Modifier.fillMaxWidth().padding(8.dp).heightIn(min=48.dp)){Text("STOP LIGHT")}
             val names=listOf("Projector","Library","Settings")
-            val choose:(Int)->Unit={index->lab.stop("Left device checks");if(tab!=index)library.endPresentation();checks=false;notes=false;tab=index}
+            val choose:(Int)->Unit={index->lab.stop("Left device checks");if(tab!=index)library.endPresentation();checks=false;notes=false;projectionLab=false;tab=index}
             if(LocalDensity.current.fontScale>=1.6f){
                 var menu by remember{mutableStateOf(false)}
                 Surface(color=MaterialTheme.colorScheme.surface){
@@ -127,7 +128,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }}){padding->
-            key(tab,checks,notes){
+            key(tab,checks,notes,projectionLab){
                 val pageScroll=rememberScrollState()
                 LaunchedEffect(tab,library.pendingNext?.id){if(tab==0&&library.pendingNext!=null)pageScroll.scrollTo(0)}
                 Column(Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(pageScroll).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
@@ -136,6 +137,7 @@ class MainActivity : ComponentActivity() {
                         1 -> StudioLibraryScreen(library,open={tab=0})
                         else -> {
                             if(checks)LabScreen(lab,reduced,1f)
+                            else if(projectionLab)ProjectionLabScreen(lab)
                             else if(notes){
                                 PrismPanel("OBSERVATIONS","Local observations"){Text("Notes from device checks, not calibrated measurements.")}
                                 lab.records.forEachIndexed{index,record->PrismPanel("NOTE "+(lab.records.size-index),"Observation"){Text(record)}}
@@ -146,7 +148,7 @@ class MainActivity : ComponentActivity() {
                                     Text("On-device media preview is available. Physical image projection is not established on this phone.")
                                     var advanced by remember{mutableStateOf(false)}
                                     TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Hide advanced diagnostics" else "Advanced diagnostics")}
-                                    if(advanced){Button(onClick={checks=true}){Text("Device checks")};OutlinedButton(onClick={notes=true}){Text("Device observations")}}
+                                    if(advanced){Button(onClick={projectionLab=true}){Text("Projection Lab")};OutlinedButton(onClick={checks=true}){Text("Device checks")};OutlinedButton(onClick={notes=true}){Text("Device observations")}}
                                 }
                                 PrismPanel("PROJECTOR MODE","Presenting full screen"){
                                     Row(verticalAlignment=Alignment.CenterVertically){Text("Projector mode",Modifier.weight(1f));Switch(checked=library.projectorMode,onCheckedChange={library.updateProjectorMode(it)})}

@@ -30,6 +30,15 @@ import Foundation
         precondition(StagePolicy.normalize(x:1,y:1,width:0,height:50)==nil && StagePolicy.normalize(x:.nan,y:1,width:10,height:10)==nil)
         precondition(StagePolicy.showsContent(connected:true,presenting:true) && !StagePolicy.showsContent(connected:false,presenting:true) && !StagePolicy.showsContent(connected:true,presenting:false))
         precondition(StagePolicy.page(0,step:-1,count:5)==0 && StagePolicy.page(4,step:1,count:5)==4 && StagePolicy.page(2,step:1,count:5)==3 && StagePolicy.page(3,step:1,count:0)==0)
+        precondition(ProjectionLabPolicy.rateAllowed(10) && !ProjectionLabPolicy.rateAllowed(40))
+        precondition(abs(ProjectionLabPolicy.throwRatio(distanceCM:31)!-1.0)<0.01 && ProjectionLabPolicy.throwRatio(distanceCM:0)==nil)
+        precondition(ProjectionLabPolicy.distanceCM(diopters:2.5)==40 && ProjectionLabPolicy.distanceCM(diopters:0)==nil)
+        precondition(abs(ProjectionLabPolicy.angleDegrees(normalDot:1)!)<0.001 && abs(ProjectionLabPolicy.angleDegrees(normalDot:0)!-90)<0.001)
+        precondition(abs(ProjectionLabPolicy.elevationDegrees(gravityZ:0,magnitude:9.8)!)<0.001 && abs(ProjectionLabPolicy.elevationDegrees(gravityZ:9.8,magnitude:9.8)!+90)<0.001)
+        precondition(ProjectionLabPolicy.brightness([255,255])==100 && ProjectionLabPolicy.brightness([])==nil)
+        precondition(ProjectionLabPolicy.sharpness([0,0,0,0],width:2,height:2)==0 && ProjectionLabPolicy.sharpness([0,255,255,0],width:2,height:2)!>90)
+        precondition(ProjectionLabPolicy.flashes([0,0,50,50,0,0,50,0,50,0])==3 && ProjectionLabPolicy.flashes([10,10.5,10])==0)
+        precondition(ProjectionLabPolicy.observedRate(flashes:10,seconds:2)==5)
         precondition(ProjectionSettings.decode("garbage")==ProjectionSettings() && ProjectionSettings.decode(nil)==ProjectionSettings())
         let expected="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
         for input in [expected,"https://youtu.be/dQw4w9WgXcQ?si=abc","https://www.youtube.com/shorts/dQw4w9WgXcQ"] {
