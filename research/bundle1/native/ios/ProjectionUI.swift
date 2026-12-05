@@ -78,6 +78,9 @@ struct ProjectionAdjustSheet:View {
                 Section("Detail sharpening (stills): \(s.sharpen)"){
                     Slider(value:Binding(get:{Double(s.sharpen)},set:{var n=s;n.sharpen=Int($0);library.updateProjection(n)}),in:0...100,step:1).accessibilityLabel("Detail sharpening")
                 }
+                Section(header:Text("Lens distortion (stills): \(s.lensWarp)"),footer:Text("Set it until the test pattern grid looks straight through your lens.")){
+                    Slider(value:Binding(get:{Double(s.lensWarp)},set:{var n=s;n.lensWarp=Int($0);library.updateProjection(n)}),in:-30...30,step:1).accessibilityLabel("Lens distortion correction")
+                }
                 Section("Margin: \(s.margin) pt"){
                     Slider(value:Binding(get:{Double(s.margin)},set:{var n=s;n.margin=Int($0);library.updateProjection(n)}),in:0...48,step:1).accessibilityLabel("Margin")
                 }
@@ -97,11 +100,17 @@ struct TestPatternView:View {
             ZStack{
                 Canvas{context,size in
                     let w=size.width,h=size.height,steps=8
+                    // Grid lines go through the same lens correction as stills, so they look straight through the lens.
+                    func at(_ fx:CGFloat,_ fy:CGFloat)->CGPoint{
+                        let d=LensWarp.displayed(Float(fx*2-1),Float(fy*2-1),settings.lensWarp)
+                        return CGPoint(x:CGFloat((d.0+1)/2)*w,y:CGFloat((d.1+1)/2)*h)
+                    }
                     for i in 0...steps{
-                        let x=w*CGFloat(i)/CGFloat(steps),y=h*CGFloat(i)/CGFloat(steps)
+                        let t=CGFloat(i)/CGFloat(steps)
                         let centre=i==steps/2
-                        var v=Path();v.move(to:CGPoint(x:x,y:0));v.addLine(to:CGPoint(x:x,y:h))
-                        var hz=Path();hz.move(to:CGPoint(x:0,y:y));hz.addLine(to:CGPoint(x:w,y:y))
+                        var v=Path(),hz=Path()
+                        v.move(to:at(t,0));hz.move(to:at(0,t))
+                        for j in 1...24{let a=CGFloat(j)/24;v.addLine(to:at(t,a));hz.addLine(to:at(a,t))}
                         context.stroke(v,with:.color(.white.opacity(centre ? 0.9:0.35)),lineWidth:centre ? 3:1.5)
                         context.stroke(hz,with:.color(.white.opacity(centre ? 0.9:0.35)),lineWidth:centre ? 3:1.5)
                     }

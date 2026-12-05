@@ -220,7 +220,7 @@ struct StudioEntrance:ViewModifier{
     }
 }
 // Applies the still-image sharpen to a UIImage through RGBA bytes; returns nil when it cannot.
-func sharpenedImage(_ image:UIImage,amount:Int)->UIImage?{
+func sharpenedImage(_ image:UIImage,amount:Int,warp:Int=0)->UIImage?{
     guard let cg=image.cgImage else{return nil}
     let w=cg.width,h=cg.height
     var bytes=[UInt8](repeating:0,count:w*h*4)
@@ -228,7 +228,7 @@ func sharpenedImage(_ image:UIImage,amount:Int)->UIImage?{
     let info=CGImageAlphaInfo.premultipliedLast.rawValue
     guard let ctx=CGContext(data:&bytes,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:space,bitmapInfo:info) else{return nil}
     ctx.draw(cg,in:CGRect(x:0,y:0,width:w,height:h))
-    var result=Sharpen.apply(bytes,width:w,height:h,amount:amount)
+    var result=LensWarp.apply(Sharpen.apply(bytes,width:w,height:h,amount:amount),width:w,height:h,k:warp)
     guard let out=CGContext(data:&result,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:space,bitmapInfo:info),let made=out.makeImage() else{return nil}
     return UIImage(cgImage:made,scale:image.scale,orientation:image.imageOrientation)
 }
