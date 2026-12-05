@@ -1,0 +1,53 @@
+name: SkimePro foundation CI
+on:
+  pull_request:
+    branches: [main]
+    paths: ['skimepro/**', '.github/workflows/skimepro.yml', '.github/workflows/skimepro-release.yml']
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: skimepro-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 skimepro/ci/check.py
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: bash skimepro/ci/android-build.sh
+      - run: bash skimepro/ci/android-capture.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: skimepro-android
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 7
+  ios:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: bash skimepro/ci/ios-build.sh
+      - run: bash skimepro/ci/ios-capture.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: skimepro-ios
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 7
