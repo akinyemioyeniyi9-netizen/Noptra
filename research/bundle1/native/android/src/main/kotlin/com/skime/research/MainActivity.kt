@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
                         1 -> StudioLibraryScreen(library,open={tab=0})
                         else -> {
                             if(checks)LabScreen(lab,reduced,1f)
-                            else if(projectionLab)ProjectionLabScreen(lab)
+                            else if(projectionLab)ProjectionLabScreen(lab,library)
                             else if(notes){
                                 PrismPanel("OBSERVATIONS","Local observations"){Text("Notes from device checks, not calibrated measurements.")}
                                 lab.records.forEachIndexed{index,record->PrismPanel("NOTE "+(lab.records.size-index),"Observation"){Text(record)}}

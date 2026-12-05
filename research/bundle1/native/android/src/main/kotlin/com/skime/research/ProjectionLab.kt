@@ -53,7 +53,7 @@ private class LabReadings{
 // Projection Lab: the back camera senses the wall (distance, tilt, brightness, focus) and the torch
 // can be tested. Neither can put a picture on the wall: the camera only takes light in.
 @OptIn(ExperimentalCamera2Interop::class)
-@Composable internal fun ProjectionLabScreen(lab:OpticalLab){
+@Composable internal fun ProjectionLabScreen(lab:OpticalLab,library:StudioLibrary){
     val context=LocalContext.current
     val owner=LocalLifecycleOwner.current
     val scope=rememberCoroutineScope()
@@ -149,6 +149,8 @@ private class LabReadings{
         Text("Brightness: "+show(readings.brightness," / 100"))
         Text("Sharpness: "+show(readings.sharpness," / 100"))
         Text("Throw ratio for 14 in: "+show(readings.distanceCM?.let{ProjectionLabPolicy.throwRatio(it)},"",2))
+        Text(WallCalibration.status(readings.brightness),style=MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick={library.updateProjection(WallCalibration.next(library.projection,readings.brightness))},enabled=readings.brightness!=null,modifier=Modifier.heightIn(min=48.dp)){Text("Nudge picture to this wall")}
         Text("Distance comes from the camera's focus and is approximate. Tilt 0° means level, which faces an upright wall square-on. Readings are not calibrated measurements.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     PrismPanel("03 / TORCH","Steady light and cues"){

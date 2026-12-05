@@ -161,6 +161,7 @@ private struct ARCameraView:UIViewRepresentable {
 
 struct ProjectionLabView:View {
     @ObservedObject var lab:OpticalLab
+    @ObservedObject var library:StudioLibrary
     @StateObject private var model=ProjectionLabModel()
     @Environment(\.scenePhase) private var phase
     @State private var idea=""
@@ -182,6 +183,9 @@ struct ProjectionLabView:View {
                         GridRow{Text("Sharpness");Text(value(model.sharpness," / 100")).monospacedDigit()}
                         GridRow{Text("Throw ratio for 14 in");Text(value(model.distanceCM.flatMap{ProjectionLabPolicy.throwRatio(distanceCM:$0)},"","%.2f")).monospacedDigit()}
                     }.font(.subheadline)
+                    Text(WallCalibration.status(model.brightness)).font(.subheadline)
+                    Button("Nudge picture to this wall"){library.updateProjection(WallCalibration.next(library.projection,measured:model.brightness))}
+                        .buttonStyle(.bordered).frame(minHeight:44).disabled(model.brightness==nil)
                     Text("Angle 0° means square-on. Brightness and sharpness are camera readings, not calibrated measurements.").font(.caption).foregroundStyle(.secondary)
                 }
                 PrismPanel(title:"03 / TORCH",subtitle:"Steady light and cues") {

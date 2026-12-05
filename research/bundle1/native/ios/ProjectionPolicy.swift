@@ -47,6 +47,25 @@ struct ProjectionSettings:Equatable {
         return ProjectionSettings(mode:mode,mirror:parts[1]=="true",flip:parts[2]=="true",keystoneH:Int(parts[3]) ?? 0,keystoneV:Int(parts[4]) ?? 0,margin:Int(parts[5]) ?? 0,contrast:parts.count>6 ? (Int(parts[6]) ?? 0):0,brightness:parts.count>7 ? (Int(parts[7]) ?? 0):0).normalized()
     }
 }
+// Closed-loop wall calibration: nudges contrast and brightness toward a comfortable measured wall brightness.
+// The camera's brightness is uncalibrated, so this is a feedback step, not a measurement.
+enum WallCalibration {
+    static let low=40.0, high=65.0, step=5
+    static func next(_ settings:ProjectionSettings,measured:Double?)->ProjectionSettings{
+        guard let measured,measured.isFinite else{return settings}
+        var copy=settings
+        if measured<low{copy.contrast+=step;copy.brightness+=step}
+        else if measured>high{copy.contrast-=step;copy.brightness-=step}
+        else{return settings}
+        return copy.normalized()
+    }
+    static func status(_ measured:Double?)->String{
+        guard let measured,measured.isFinite else{return "Start the camera and point it at the wall first."}
+        if measured<low{return "The wall looks dim, so Skime will lift the picture."}
+        if measured>high{return "The wall looks bright, so Skime will ease the picture."}
+        return "The wall looks comfortable. No change needed."
+    }
+}
 // External screen stage: pure rules shared by the phone console and the stage. No display access.
 enum StagePolicy {
     // Maps a touch on the phone's pointer pad to a 0...1 position on the external screen.
