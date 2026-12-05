@@ -443,12 +443,17 @@ internal class StudioLibrary(context:Context) {
             ProjectorModeEffect(library.projectorMode||library.projection.dark)
             val projection=library.projection
             val density=androidx.compose.ui.platform.LocalDensity.current.density
+            val presenter=remember{PresenterState()}
+            Box(Modifier.fillMaxSize()){
             Surface(Modifier.fillMaxSize(),color=if(projection.dark)Color.Black else MaterialTheme.colorScheme.background,contentColor=if(projection.dark)Color.White else MaterialTheme.colorScheme.onBackground){
                 Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    PresenterBar(presenter)
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){if(selected.kind!=MediaKind.AUDIO)Text(selected.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)else Spacer(Modifier.weight(1f));TextButton(onClick={presenting=false;library.endPresentation()},modifier=Modifier.heightIn(min=48.dp)){Text("Done")}}
                     if(library.automaticPreparing){CircularProgressIndicator();Text("Preparing next preview…")}
                     Column(Modifier.weight(1f).fillMaxWidth().padding(projection.margin.dp).projectionTransform(projection,density).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){SelectedPreview(selected,library,foreground,true,reduced)}
                 }
+            }
+            PresenterOverlay(presenter)
             }
         }
     }

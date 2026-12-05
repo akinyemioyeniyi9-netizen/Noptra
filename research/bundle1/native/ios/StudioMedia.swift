@@ -332,6 +332,7 @@ struct ProjectorScreen:View {
     @State private var tick=0
     @AppStorage("skime.projectorMode") private var projectorMode=true
     @State private var savedBrightness:CGFloat?
+    @StateObject private var presenter=PresenterState()
     var tint:Color{scheme == .dark ? glacial:Color(red:0,green:0.39,blue:0.54)}
     private var windowScreen:UIScreen?{UIApplication.shared.connectedScenes.compactMap{$0 as? UIWindowScene}.first?.screen}
     // Projector mode: full brightness and no idle dimming while presenting; restored on exit.
@@ -441,7 +442,9 @@ struct ProjectorScreen:View {
         .onChange(of:library.presentationActive){_,active in if !active{presenting=false}}
         .fullScreenCover(isPresented:$presenting,onDismiss:{library.endPresentation()}){
             if let item=library.selected,let url=library.url(item){
+                ZStack{
                 VStack(spacing:12){
+                    PresenterBar(state:presenter)
                     HStack{if item.kind != .audio{Text(item.name).font(.headline).lineLimit(2)};Spacer();Button("Done"){library.endPresentation();presenting=false}.frame(minWidth:44,minHeight:44)}.padding(.horizontal)
                     if library.automaticPreparing{ProgressView("Preparing next preview…").padding(8)}
                     Group{
@@ -456,7 +459,9 @@ struct ProjectorScreen:View {
                 }.padding(.vertical).background(library.projection.dark ? Color.black:(scheme == .dark ? midnight:Color.white)).tint(tint)
                 .environment(\.colorScheme,library.projection.dark ? .dark:scheme)
                 .statusBarHidden(projectorMode || library.projection.dark).persistentSystemOverlays(projectorMode ? .hidden:.automatic)
-                .onAppear{beginProjectorMode()}.onDisappear{endProjectorMode()}
+                PresenterOverlay(state:presenter)
+                }
+                .onAppear{presenter.reset();beginProjectorMode()}.onDisappear{endProjectorMode()}
             }
         }
         .fileImporter(isPresented:$filePicker,allowedContentTypes:types,allowsMultipleSelection:true){result in
