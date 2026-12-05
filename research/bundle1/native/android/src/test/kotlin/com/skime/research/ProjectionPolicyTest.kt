@@ -43,8 +43,8 @@ class ProjectionPolicyTest {
         assertEquals(20,ProjectionSettings(evenness=1).normalized().evenness)
         assertEquals(60,ProjectionSettings.decode(ProjectionSettings(evenness=60).encode()).evenness)
         assertEquals(1f,Evenness.gain(1f,100),0.0001f)
-        assertEquals(0.6f,Evenness.gain(1f,60),0.0001f)
-        assertTrue(Evenness.gain(0f,60)>=Evenness.gain(1f,60))
+        assertEquals(0.6f,Evenness.gain(0f,60),0.0001f)
+        assertTrue(Evenness.gain(0f,60)<=Evenness.gain(1f,60))
         val flatPixels=IntArray(16){0xFFC0C0C0.toInt()}
         assertEquals(flatPixels.toList(),Evenness.apply(flatPixels,4,4,100).toList())
         assertTrue((Evenness.apply(flatPixels,4,4,50)[0] and 255)<=(flatPixels[0] and 255))

@@ -105,7 +105,7 @@ internal object LensWarp {
 // Edge evenness: a magnifier lens leaves the picture edges dimmer than the centre. Dimming the centre toward the edges
 // evens it out at the cost of some light. `ratio` is the measured edge-to-centre brightness in percent (100 = already even).
 internal object Evenness {
-    // Multiplier 0..1 at normalised radius rho (0 centre, 1 edge). Same model as the Projection Lab's evenness correction.
+    // Multiplier 0..1 at normalised radius rho (0 centre, 1 edge): the centre is dimmed to match the edges. Same model as the Projection Lab's evenness correction.
     fun gain(rho:Float,ratio:Int):Float{
         val r=ratio.coerceIn(20,100)/100f;val d=rho.coerceIn(0f,1f)
         return minOf(1f,r/(1f-(1f-r)*d*d))
