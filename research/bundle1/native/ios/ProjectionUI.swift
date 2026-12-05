@@ -75,6 +75,9 @@ struct ProjectionAdjustSheet:View {
                 Section(header:Text("Brightness: \(s.brightness)"),footer:Text("Lens and plain wall start with a lift because phone screens are dim at a distance.")){
                     Slider(value:Binding(get:{Double(s.brightness)},set:{var n=s;n.brightness=Int($0);library.updateProjection(n)}),in:-20...20,step:1).accessibilityLabel("Brightness")
                 }
+                Section("Detail sharpening (stills): \(s.sharpen)"){
+                    Slider(value:Binding(get:{Double(s.sharpen)},set:{var n=s;n.sharpen=Int($0);library.updateProjection(n)}),in:0...100,step:1).accessibilityLabel("Detail sharpening")
+                }
                 Section("Margin: \(s.margin) pt"){
                     Slider(value:Binding(get:{Double(s.margin)},set:{var n=s;n.margin=Int($0);library.updateProjection(n)}),in:0...48,step:1).accessibilityLabel("Margin")
                 }

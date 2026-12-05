@@ -219,6 +219,20 @@ struct StudioEntrance:ViewModifier{
             }
     }
 }
+// Applies the still-image sharpen to a UIImage through RGBA bytes; returns nil when it cannot.
+func sharpenedImage(_ image:UIImage,amount:Int)->UIImage?{
+    guard let cg=image.cgImage else{return nil}
+    let w=cg.width,h=cg.height
+    var bytes=[UInt8](repeating:0,count:w*h*4)
+    let space=CGColorSpaceCreateDeviceRGB()
+    let info=CGImageAlphaInfo.premultipliedLast.rawValue
+    guard let ctx=CGContext(data:&bytes,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:space,bitmapInfo:info) else{return nil}
+    ctx.draw(cg,in:CGRect(x:0,y:0,width:w,height:h))
+    var result=Sharpen.apply(bytes,width:w,height:h,amount:amount)
+    guard let out=CGContext(data:&result,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:space,bitmapInfo:info),let made=out.makeImage() else{return nil}
+    return UIImage(cgImage:made,scale:image.scale,orientation:image.imageOrientation)
+}
+
 struct ImagePresentation:View{
     @ObservedObject var library:StudioLibrary
     let item:StudioItem
@@ -233,13 +247,14 @@ struct ImagePresentation:View{
     @State private var offset=CGSize.zero
     @State private var savedOffset=CGSize.zero
     @State private var image:UIImage?
+    @State private var sharpened:UIImage?
     @State private var outgoing:StudioSnapshot?
     var body:some View{
         let p=library.preferences(item)
         VStack(spacing:12){
             if let image=image{
                 GeometryReader{proxy in
-                    Image(uiImage:image).resizable().scaledToFit().frame(width:proxy.size.width,height:proxy.size.height)
+                    Image(uiImage:sharpened ?? image).resizable().scaledToFit().frame(width:proxy.size.width,height:proxy.size.height)
                         .scaleEffect(zoom).rotationEffect(.degrees(rotation)).offset(offset)
                         .gesture(MagnifyGesture().onChanged{zoom=min(4,max(1,$0.magnification))})
                         .simultaneousGesture(DragGesture().onChanged{v in if zoom>1{offset=CGSize(width:savedOffset.width+v.translation.width,height:savedOffset.height+v.translation.height)}}.onEnded{_ in savedOffset=offset})

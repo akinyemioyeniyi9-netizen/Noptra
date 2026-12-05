@@ -231,6 +231,15 @@ internal sealed interface StudioSnapshot{
         }.getOrNull()}
         decoded=true
     }
+    val sharpen=library.projection.sharpen
+    val shown by produceState<Bitmap?>(bitmap,bitmap,sharpen){
+        val source=bitmap
+        value=if(source==null||sharpen<=0)source else withContext(Dispatchers.Default){runCatching{
+            val w=source.width;val h=source.height
+            val pixels=IntArray(w*h);source.getPixels(pixels,0,w,0,0,w,h)
+            Bitmap.createBitmap(Sharpen.apply(pixels,w,h,sharpen),w,h,Bitmap.Config.ARGB_8888)
+        }.getOrDefault(source)}
+    }
     LaunchedEffect(bitmap,decoded){if(decoded){val image=bitmap;if(image!=null){
         val snapshot=StudioSnapshot.ImageFrame(image)
         val previous=library.recordVisual(item.id+"-image",snapshot)
@@ -244,7 +253,7 @@ internal sealed interface StudioSnapshot{
                 library.auditTransitionStyle=p.transition
                 android.util.Log.i("SkimeAudit","SKIME_TRANSITION_MIDPOINT "+p.transition)
             }
-        }){Image(it.asImageBitmap(),item.name,Modifier.fillMaxSize().graphicsLayer{scaleX=zoom;scaleY=zoom;rotationZ=rotation;translationX=x;translationY=y}.pointerInput(Unit){detectTransformGestures{_,pan,z,_ ->zoom=(zoom*z).coerceIn(1f,4f);if(zoom>1){x+=pan.x;y+=pan.y}}},contentScale=ContentScale.Fit)}} ?: Text("Image loading or unavailable")
+        }){Image((shown ?: it).asImageBitmap(),item.name,Modifier.fillMaxSize().graphicsLayer{scaleX=zoom;scaleY=zoom;rotationZ=rotation;translationX=x;translationY=y}.pointerInput(Unit){detectTransformGestures{_,pan,z,_ ->zoom=(zoom*z).coerceIn(1f,4f);if(zoom>1){x+=pan.x;y+=pan.y}}},contentScale=ContentScale.Fit)}} ?: Text("Image loading or unavailable")
     }
     if(!stage){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(if(p.automatic)"Display: "+p.duration.toInt()+" s" else "Manual playback",Modifier.weight(1f));TextButton(onClick={settings=true}){Text("Preferences")}}

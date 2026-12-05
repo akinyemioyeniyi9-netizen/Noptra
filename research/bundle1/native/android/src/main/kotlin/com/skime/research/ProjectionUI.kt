@@ -89,6 +89,8 @@ internal fun Modifier.projectionTransform(settings:ProjectionSettings,density:Fl
             Slider(value=settings.contrast.toFloat(),onValueChange={library.updateProjection(settings.copy(contrast=it.toInt()))},valueRange=-20f..40f,modifier=Modifier.semantics{contentDescription="Contrast"})
             Text("Brightness: ${settings.brightness}")
             Slider(value=settings.brightness.toFloat(),onValueChange={library.updateProjection(settings.copy(brightness=it.toInt()))},valueRange=-20f..20f,modifier=Modifier.semantics{contentDescription="Brightness"})
+            Text("Detail sharpening (stills): ${settings.sharpen}")
+            Slider(value=settings.sharpen.toFloat(),onValueChange={library.updateProjection(settings.copy(sharpen=it.toInt()))},valueRange=0f..100f,modifier=Modifier.semantics{contentDescription="Detail sharpening"})
             Text("Lens and plain wall start with a lift because phone screens are dim at a distance.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick={library.updateProjection(settings.withMode(settings.mode))}){Text("Reset to ${settings.mode.label} defaults")}
             Button(onClick={adjust=false},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Done")}

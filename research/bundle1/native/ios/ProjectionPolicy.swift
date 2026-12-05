@@ -25,26 +25,47 @@ struct ProjectionSettings:Equatable {
     var margin = 0
     var contrast = 0
     var brightness = 0
+    var sharpen = 0
     var dark:Bool{mode != .screen}
     var scaleX:CGFloat{mirror ? -1:1}
     var scaleY:CGFloat{flip ? -1:1}
     func normalized()->ProjectionSettings{
         var copy=self
-        copy.keystoneH=min(30,max(-30,keystoneH));copy.keystoneV=min(30,max(-30,keystoneV));copy.margin=min(48,max(0,margin));copy.contrast=min(40,max(-20,contrast));copy.brightness=min(20,max(-20,brightness))
+        copy.keystoneH=min(30,max(-30,keystoneH));copy.keystoneV=min(30,max(-30,keystoneV));copy.margin=min(48,max(0,margin));copy.contrast=min(40,max(-20,contrast));copy.brightness=min(20,max(-20,brightness));copy.sharpen=min(100,max(0,sharpen))
         return copy
     }
     // A single convex lens inverts the image, so the lens preset pre-rotates content by 180 degrees (mirror + flip).
     func withMode(_ next:ProjectionMode)->ProjectionSettings{
         switch next{
         case .screen:return ProjectionSettings()
-        case .lens:return ProjectionSettings(mode:.lens,mirror:true,flip:true,margin:16,contrast:25,brightness:10)
-        case .wall:return ProjectionSettings(mode:.wall,margin:8,contrast:15,brightness:5)
+        case .lens:return ProjectionSettings(mode:.lens,mirror:true,flip:true,margin:16,contrast:25,brightness:10,sharpen:40)
+        case .wall:return ProjectionSettings(mode:.wall,margin:8,contrast:15,brightness:5,sharpen:30)
         }
     }
-    func encoded()->String{[mode.rawValue,"\(mirror)","\(flip)","\(keystoneH)","\(keystoneV)","\(margin)","\(contrast)","\(brightness)"].joined(separator:"|")}
+    func encoded()->String{[mode.rawValue,"\(mirror)","\(flip)","\(keystoneH)","\(keystoneV)","\(margin)","\(contrast)","\(brightness)","\(sharpen)"].joined(separator:"|")}
     static func decode(_ text:String?)->ProjectionSettings{
-        guard let parts=text?.split(separator:"|",omittingEmptySubsequences:false).map(String.init),(parts.count==6||parts.count==8),let mode=ProjectionMode(rawValue:parts[0]) else{return ProjectionSettings()}
-        return ProjectionSettings(mode:mode,mirror:parts[1]=="true",flip:parts[2]=="true",keystoneH:Int(parts[3]) ?? 0,keystoneV:Int(parts[4]) ?? 0,margin:Int(parts[5]) ?? 0,contrast:parts.count>6 ? (Int(parts[6]) ?? 0):0,brightness:parts.count>7 ? (Int(parts[7]) ?? 0):0).normalized()
+        guard let parts=text?.split(separator:"|",omittingEmptySubsequences:false).map(String.init),(parts.count==6||parts.count==8||parts.count==9),let mode=ProjectionMode(rawValue:parts[0]) else{return ProjectionSettings()}
+        return ProjectionSettings(mode:mode,mirror:parts[1]=="true",flip:parts[2]=="true",keystoneH:Int(parts[3]) ?? 0,keystoneV:Int(parts[4]) ?? 0,margin:Int(parts[5]) ?? 0,contrast:parts.count>6 ? (Int(parts[6]) ?? 0):0,brightness:parts.count>7 ? (Int(parts[7]) ?? 0):0,sharpen:parts.count>8 ? (Int(parts[8]) ?? 0):0).normalized()
+    }
+}
+// Light unsharp mask for still images (RGBA bytes). Lens and wall output loses fine detail, so detail is lifted.
+// Not used for video: per-frame work would need a GPU shader to hold 60 fps.
+enum Sharpen {
+    static func apply(_ pixels:[UInt8],width:Int,height:Int,amount:Int)->[UInt8]{
+        guard amount>0,width>=3,height>=3,pixels.count>=width*height*4 else{return pixels}
+        let a=Float(min(100,amount))/100
+        var out=pixels
+        for y in 1..<(height-1){
+            for x in 1..<(width-1){
+                let i=(y*width+x)*4
+                for c in 0..<3{
+                    let centre=Float(pixels[i+c])
+                    let avg=(Float(pixels[i-width*4+c])+Float(pixels[i+width*4+c])+Float(pixels[i-4+c])+Float(pixels[i+4+c]))/4
+                    out[i+c]=UInt8(min(255,max(0,centre+a*(centre-avg))))
+                }
+            }
+        }
+        return out
     }
 }
 // Closed-loop wall calibration: nudges contrast and brightness toward a comfortable measured wall brightness.
