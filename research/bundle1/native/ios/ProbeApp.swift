@@ -85,7 +85,7 @@ struct RootView: View {
                         else if tab==1 {StudioLibraryScreen(library:library,open:{tab=0}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled && PreviewRoute.fixture==nil {PreviewRoute.markReady("tab-1")}}}
                         else if checks {LabView(lab:lab)}
                         else if notes {RecordsView(lab:lab)}
-                        else if projectionLab {ProjectionLabView(lab:lab)}
+                        else if projectionLab {ProjectionLabView(lab:lab,library:library)}
                         else {AboutView(library:library,openChecks:{checks=true},openNotes:{notes=true},openProjectionLab:{projectionLab=true}).task {try? await Task.sleep(for:.seconds(2));if !Task.isCancelled && PreviewRoute.fixture==nil {PreviewRoute.markReady("tab-2")}}}
                     }.frame(maxWidth:.infinity,maxHeight:.infinity)
                     if lab.engaged {

@@ -53,6 +53,27 @@ internal object PictureMatrix {
         return floatArrayOf(scale,0f,0f,0f,offset, 0f,scale,0f,0f,offset, 0f,0f,scale,0f,offset, 0f,0f,0f,1f,0f)
     }
 }
+// Closed-loop wall calibration: nudges contrast and brightness toward a comfortable measured wall brightness.
+// The camera's brightness is uncalibrated, so this is a feedback step, not a measurement.
+internal object WallCalibration {
+    const val LOW=40.0
+    const val HIGH=65.0
+    const val STEP=5
+    fun next(settings:ProjectionSettings,measured:Double?):ProjectionSettings{
+        if(measured==null||!measured.isFinite())return settings
+        return when{
+            measured<LOW->settings.copy(contrast=settings.contrast+STEP,brightness=settings.brightness+STEP).normalized()
+            measured>HIGH->settings.copy(contrast=settings.contrast-STEP,brightness=settings.brightness-STEP).normalized()
+            else->settings
+        }
+    }
+    fun status(measured:Double?):String=when{
+        measured==null||!measured.isFinite()->"Start the camera and point it at the wall first."
+        measured<LOW->"The wall looks dim, so Skime will lift the picture."
+        measured>HIGH->"The wall looks bright, so Skime will ease the picture."
+        else->"The wall looks comfortable. No change needed."
+    }
+}
 // External screen stage: pure rules shared by the phone console and the stage. No display access.
 internal object StagePolicy {
     // Maps a touch on the phone's pointer pad to a 0..1 position on the external screen.
