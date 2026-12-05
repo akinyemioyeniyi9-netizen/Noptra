@@ -15,6 +15,7 @@ import Foundation
         precondition(abs(ProjectorGeometry.widthCM-30.99)<0.05)
         precondition(abs(ProjectorGeometry.heightCM-17.43)<0.05)
         precondition(ProjectorGeometry.horizontalFOV(20)>ProjectorGeometry.horizontalFOV(50))
+        precondition(formatElapsed(-5)=="00:00" && formatElapsed(65)=="01:05" && formatElapsed(3600)=="1:00:00")
         let lens=ProjectionSettings().withMode(.lens)
         precondition(lens.mirror && lens.flip && lens.dark && lens.scaleX == -1 && lens.scaleY == -1)
         precondition(!ProjectionSettings().withMode(.wall).mirror)

@@ -19,6 +19,11 @@ class ProjectionPolicyTest {
         assertEquals(ProjectionSettings(),ProjectionSettings.decode("garbage"))
         assertEquals(ProjectionSettings(),ProjectionSettings.decode(null))
     }
+    @Test fun elapsedFormat() {
+        assertEquals("00:00",formatElapsed(-5))
+        assertEquals("01:05",formatElapsed(65_000))
+        assertEquals("1:00:00",formatElapsed(3_600_000))
+    }
     @Test fun safeVideoLinks() {
         val expected="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
         for(input in listOf(expected,"https://youtu.be/dQw4w9WgXcQ?si=abc","https://www.youtube.com/shorts/dQw4w9WgXcQ"))assertEquals(expected,VideoLinks.canonical(input))

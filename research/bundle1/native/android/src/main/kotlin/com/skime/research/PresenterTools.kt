@@ -35,11 +35,19 @@ internal fun formatElapsed(milliseconds:Long):String{
 @Composable internal fun PresenterBar(state:PresenterState){
     var elapsed by remember{mutableLongStateOf(0L)}
     LaunchedEffect(state){while(true){elapsed=android.os.SystemClock.elapsedRealtime()-state.startedAt;delay(1000)}}
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Text(formatElapsed(elapsed),Modifier.semantics{contentDescription="Elapsed presentation time"},style=MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.weight(1f))
-        FilterChip(selected=state.pointer,onClick={state.pointer=!state.pointer;state.pointerAt=null},label={Text("Pointer")},modifier=Modifier.heightIn(min=48.dp))
+    val large=androidx.compose.ui.platform.LocalDensity.current.fontScale>=1.3f
+    val timer:@Composable ()->Unit={Text(formatElapsed(elapsed),Modifier.semantics{contentDescription="Elapsed presentation time"},style=MaterialTheme.typography.titleMedium)}
+    val controls:@Composable ()->Unit={
+        FilterChip(selected=state.pointer,onClick={state.pointer=!state.pointer;state.pointerAt=null},label={Text("Pointer")},modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription=if(state.pointer)"Pointer on" else "Pointer off"})
         OutlinedButton(onClick={state.blackout=true},modifier=Modifier.heightIn(min=48.dp)){Text("Blackout")}
+    }
+    if(large)Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        timer()
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){controls()}
+    }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        timer()
+        Spacer(Modifier.weight(1f))
+        controls()
     }
 }
 // Blackout hides the content until tapped; pointer mode shows a glowing dot where the finger touches.
