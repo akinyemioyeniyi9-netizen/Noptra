@@ -187,7 +187,7 @@ enum GlowPolicy {
         guard width>=4,height>=4,grid.count>=width*height,base.count>=width*height else{return nil}
         let diff=(0..<width*height).map{max(0,grid[$0]-base[$0])}
         guard let peak=diff.max(),peak>=8 else{return nil}
-        var minX=width,maxX=-1,minY=height,maxY=-1
+        var minX = width, maxX = -1, minY = height, maxY = -1
         for y in 0..<height{for x in 0..<width where diff[y*width+x]>=peak*0.25{minX=min(minX,x);maxX=max(maxX,x);minY=min(minY,y);maxY=max(maxY,y)}}
         guard maxX-minX>=3,maxY-minY>=3 else{return nil}
         let cx=Double(minX+maxX)/2,cy=Double(minY+maxY)/2,hw=Double(maxX-minX)/2,hh=Double(maxY-minY)/2
