@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">SkimePro</string>
+    <string name="stage_title">Stage</string>
+    <string name="stage_empty">Your stage is empty</string>
+    <string name="tagline">Your stage, in your pocket.</string>
+</resources>
