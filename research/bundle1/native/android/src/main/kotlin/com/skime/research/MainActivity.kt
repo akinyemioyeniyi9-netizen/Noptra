@@ -148,6 +148,10 @@ class MainActivity : ComponentActivity() {
                                     TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Hide advanced diagnostics" else "Advanced diagnostics")}
                                     if(advanced){Button(onClick={checks=true}){Text("Device checks")};OutlinedButton(onClick={notes=true}){Text("Device observations")}}
                                 }
+                                PrismPanel("PROJECTOR MODE","Presenting full screen"){
+                                    Row(verticalAlignment=Alignment.CenterVertically){Text("Projector mode",Modifier.weight(1f));Switch(checked=library.projectorMode,onCheckedChange={library.updateProjectorMode(it)})}
+                                    Text("Full screen presentation uses maximum brightness, keeps the screen awake and hides system bars. Brightness and bars are restored when you finish.")
+                                }
                                 PrismPanel("EXPERIENCE","Launch sound"){Row(verticalAlignment=Alignment.CenterVertically){Text("Signature launch sound",Modifier.weight(1f));Switch(checked=sound,onCheckedChange={sound=it;onSoundChange(it)})};Text("Optional stereo sound on next launch. Respects silent mode and reduced motion.")}
                                 PrismPanel("LOCAL BY DESIGN","Privacy"){Text("Media is stored locally. YouTube opens in an external player only when requested. No account required.")}
                             }

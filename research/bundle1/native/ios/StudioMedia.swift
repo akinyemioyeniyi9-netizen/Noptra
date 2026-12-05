@@ -328,7 +328,21 @@ struct ProjectorScreen:View {
     @State private var busy=false
     @State private var presenting=false
     @State private var tick=0
+    @AppStorage("skime.projectorMode") private var projectorMode=true
+    @State private var savedBrightness:CGFloat?
     var tint:Color{scheme == .dark ? glacial:Color(red:0,green:0.39,blue:0.54)}
+    private var windowScreen:UIScreen?{UIApplication.shared.connectedScenes.compactMap{$0 as? UIWindowScene}.first?.screen}
+    // Projector mode: full brightness and no idle dimming while presenting; restored on exit.
+    private func beginProjectorMode(){
+        guard projectorMode else{return}
+        UIApplication.shared.isIdleTimerDisabled=true
+        if savedBrightness==nil,let screen=windowScreen{savedBrightness=screen.brightness;screen.brightness=1}
+    }
+    private func endProjectorMode(){
+        UIApplication.shared.isIdleTimerDisabled=false
+        if let saved=savedBrightness,let screen=windowScreen{screen.brightness=saved}
+        savedBrightness=nil
+    }
     @ViewBuilder private var workspacePreview:some View{
         if let item=library.selected,let url=library.url(item) {
             VStack(alignment:.leading,spacing:12){
@@ -434,6 +448,8 @@ struct ProjectorScreen:View {
                         }
                     }
                 }.padding(.vertical).background(scheme == .dark ? midnight:Color.white).tint(tint)
+                .statusBarHidden(projectorMode).persistentSystemOverlays(projectorMode ? .hidden:.automatic)
+                .onAppear{beginProjectorMode()}.onDisappear{endProjectorMode()}
             }
         }
         .fileImporter(isPresented:$filePicker,allowedContentTypes:types,allowsMultipleSelection:true){result in

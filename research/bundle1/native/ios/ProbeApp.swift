@@ -314,6 +314,7 @@ struct AboutView: View {
     var openChecks:()->Void
     var openNotes:()->Void
     @AppStorage("skime.launchSoundEnabled") private var launchSoundEnabled = false
+    @AppStorage("skime.projectorMode") private var projectorMode = true
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
@@ -326,6 +327,10 @@ struct AboutView: View {
                         Button("Device checks",action:openChecks).buttonStyle(.bordered)
                         Button("Device observations",action:openNotes).buttonStyle(.bordered)
                     }
+                }
+                PrismPanel(title:"PROJECTOR MODE",subtitle:"Presenting full screen") {
+                    Toggle("Projector mode",isOn:$projectorMode)
+                    Text("Full screen presentation uses maximum brightness, keeps the screen awake and hides system overlays. Brightness is restored when you finish.").font(.caption).foregroundStyle(.secondary)
                 }
                 PrismPanel(title:"EXPERIENCE",subtitle:"Launch sound") {
                     Toggle("Signature launch sound",isOn:$launchSoundEnabled)
