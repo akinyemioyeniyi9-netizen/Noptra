@@ -2,6 +2,7 @@
 set -euo pipefail
 xcodebuild -version
 swift --version
+swift build --package-path skimepro/ios/Modules
 git clone --depth 1 --branch 2.46.0 https://github.com/yonaskolb/XcodeGen.git "$RUNNER_TEMP/xcodegen-src"
 swift build --package-path "$RUNNER_TEMP/xcodegen-src" -c release --product xcodegen
 gen="$RUNNER_TEMP/xcodegen-src/.build/release/xcodegen"

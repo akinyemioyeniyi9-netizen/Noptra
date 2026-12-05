@@ -6,3 +6,5 @@ Native SwiftUI (iOS 17+), Jetpack Compose (Android API 26+), separate com.skime.
 - XcodeGen 2.46.0 (https://github.com/yonaskolb/XcodeGen/releases); Xcode runner version to be recorded by CI. JDK 17.
 - JUnit 4.13.2; XCTest platform included.
 Later dependencies (Filament, Media3, storage, networking, screenshots, lint and security tooling) remain unselected for implementation; complete release-note and licence audit for all tools required by doc 06 before P1 acceptance. No paid tools.
+
+CI correction: Compose 1.13.0 AAR metadata requires compileSdk 37.1; use release(37) with minorApiLevel=1 per https://developer.android.com/build. TargetSdk 35/minSdk 26 retained.

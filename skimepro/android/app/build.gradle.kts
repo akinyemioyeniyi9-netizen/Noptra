@@ -4,7 +4,7 @@ plugins {
 }
 android {
     namespace = "com.skime.pro"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         applicationId = "com.skime.pro"
         minSdk = 26

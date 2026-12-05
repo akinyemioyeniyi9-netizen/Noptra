@@ -5,3 +5,15 @@ dependencyResolutionManagement {
 }
 rootProject.name = "SkimePro"
 include(":app")
+
+include(":core-design")
+include(":core-domain")
+include(":core-data")
+include(":feature-stage")
+include(":feature-library")
+include(":feature-preview")
+include(":feature-present")
+include(":feature-outputs")
+include(":feature-settings")
+include(":render-3d")
+include(":render-effects")
