@@ -28,9 +28,9 @@ struct StageView: View {
                 }
                 .padding(Tokens.space24)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Tokens.bgRaised(dark), in: RoundedRectangle(cornerRadius: Tokens.space20))
+                .background(Tokens.bgRaised(dark), in: RoundedRectangle(cornerRadius: Tokens.radiusCard))
             }
-            .padding(Tokens.space20)
+            .padding(Tokens.phoneMargin)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(Tokens.textPrimary(dark))

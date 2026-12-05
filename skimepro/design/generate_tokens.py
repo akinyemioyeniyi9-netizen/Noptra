@@ -1,4 +1,4 @@
-"""Generate the initial colour, spacing and typography bindings."""
+"""Generate the native design token bindings."""
 import argparse
 import json
 from pathlib import Path
@@ -22,6 +22,30 @@ for n in t["spacing"]:
 for k,v in t["typography"].items():
     swift.append(f"    static let type{cap(k)}: CGFloat = {v[0]}")
     kt.append(f"    val type{cap(k)} = {v[0]}.sp")
+def add(n, v, swift_type, kotlin=None):
+    literal = json.dumps(v)
+    swift.append(f"    static let {n}: {swift_type} = {literal}")
+    kt.append(f"    val {n} = {literal if kotlin is None else kotlin}")
+for k,v in t["typography"].items():
+    add("line"+cap(k),v[1],"CGFloat",f"{v[1]}.sp")
+for k,v in t["radius"].items():
+    add("radius"+cap(k),v,"CGFloat",f"{v}.dp")
+for k,v in t["layout"].items():
+    add(k,v,"CGFloat",f"{v}.dp")
+for k,v in t["motion"].items():
+    if isinstance(v,list):
+        add(k+"Response",v[0],"Double")
+        add(k+"Damping",v[1],"Double")
+    elif k=="pressScale":
+        add(k,v,"Double")
+    else:
+        add(k+"Ms",v,"Int")
+for k,v in t["haptics"].items():
+    add("haptic"+cap(k),v,"String")
+for k,v in t["elevation"].items():
+    add(k,v,"Int" if k=="levels" else "Double")
+for k,v in t["fonts"].items():
+    add("font"+cap(k),v,"String")
 parser = argparse.ArgumentParser()
 parser.add_argument("--check", action="store_true")
 args = parser.parse_args()

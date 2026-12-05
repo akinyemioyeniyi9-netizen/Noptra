@@ -35,7 +35,7 @@ fun Stage() {
     val dark = isSystemInDarkTheme()
     Column(
         Modifier.fillMaxSize().background(Tokens.bgBase(dark)).systemBarsPadding()
-            .verticalScroll(rememberScrollState()).padding(Tokens.space20),
+            .verticalScroll(rememberScrollState()).padding(Tokens.phoneMargin),
         verticalArrangement = Arrangement.spacedBy(Tokens.space24)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.space12)) {
@@ -43,7 +43,7 @@ fun Stage() {
             Text(stringResource(R.string.app_name), color = Tokens.textPrimary(dark), fontSize = Tokens.typeHeadline, fontWeight = FontWeight.SemiBold)
         }
         Text(stringResource(R.string.stage_title), Modifier.semantics { heading() }, color = Tokens.textPrimary(dark), fontSize = Tokens.typeTitle1, fontWeight = FontWeight.SemiBold)
-        Column(Modifier.fillMaxWidth().background(Tokens.bgRaised(dark), RoundedCornerShape(Tokens.space20)).padding(Tokens.space24),
+        Column(Modifier.fillMaxWidth().background(Tokens.bgRaised(dark), RoundedCornerShape(Tokens.radiusCard)).padding(Tokens.space24),
             verticalArrangement = Arrangement.spacedBy(Tokens.space12)) {
             Text(stringResource(R.string.stage_empty), color = Tokens.textPrimary(dark), fontSize = Tokens.typeTitle2, fontWeight = FontWeight.SemiBold)
             Text(stringResource(R.string.tagline), color = Tokens.textSecondary(dark), fontSize = Tokens.typeBody)

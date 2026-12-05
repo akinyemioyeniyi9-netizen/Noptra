@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: skimepro-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -51,3 +52,22 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 7
+
+  package-dry-run:
+    needs: [checks, android, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download exact-run packages and verify release inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n skimepro-android -D android
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n skimepro-ios -D ios
+          (cd android && sha256sum -c SkimePro-debug.apk.sha256)
+          (cd ios && sha256sum -c SkimePro-unsigned.ipa.sha256)
+          unzip -t android/SkimePro-debug.apk
+          unzip -t ios/SkimePro-unsigned.ipa
+          unzip -Z1 android/SkimePro-debug.apk | grep -Fx AndroidManifest.xml
+          unzip -Z1 ios/SkimePro-unsigned.ipa | grep -Fx Payload/SkimePro.app/Info.plist
+          echo 'Exact-run APK and IPA checksums, ZIP integrity and manifest entries passed. No release writes.' >> "$GITHUB_STEP_SUMMARY"
