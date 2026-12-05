@@ -69,6 +69,18 @@ private class LabReadings{
     var bursting by remember{mutableStateOf(false)}
     val results=remember{mutableStateListOf<String>()}
     var idea by remember{mutableStateOf("")}
+    val glow=remember{GlowRunner()}
+    var glowGap by remember{mutableIntStateOf(2)}
+    var glowPicture by remember{mutableIntStateOf(0)}
+    var glowPending by remember{mutableStateOf<(()->Unit)?>(null)}
+    val glowPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ok->
+        granted=ok
+        if(ok)glowPending?.invoke() else glow.results.add(0,"Camera access was declined. Allow it in Settings to measure.")
+        glowPending=null
+    }
+    // The measurements need the front camera, so ask for it first and start once it is allowed.
+    fun measure(start:()->Unit){if(granted)start() else{glowPending=start;glowPermission.launch(Manifest.permission.CAMERA)}}
+    DisposableEffect(Unit){onDispose{glow.cancel()}}
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ok->
         granted=ok;if(ok)running=true else note="Camera access was declined. Allow it in Settings to use the Lab."
     }
@@ -92,6 +104,7 @@ private class LabReadings{
         onDispose{sensors?.unregisterListener(listener);readings.elevation=null}
     }
     DisposableEffect(Unit){onDispose{runCatching{camera?.cameraControl?.enableTorch(false)}}}
+    GlowRunDialog(glow)
     PrismPanel("01 / BACK CAMERA","Live view"){
         Text("The back camera can only see. It measures your wall and tests the torch, but it can't put a picture on the wall.")
         if(running&&granted){
@@ -186,6 +199,25 @@ private class LabReadings{
         },enabled=running&&flashAck&&!bursting,modifier=Modifier.heightIn(min=48.dp)){Text(if(bursting)"Flashing…" else "Run 2-second flash test")}
         Text("Point the camera at the torch spot on the wall. The camera counts up to about 15 flashes a second.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         results.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
+    }
+    PrismPanel("06 / CLOSE-RANGE GLOW","A real, very small projection"){
+        val zones=GlowPolicy.zones(glowGap.toDouble())
+        Text("Hold the screen facing a plain wall a few centimetres away, in a dim room. With no lens, each lit pixel spreads into a soft patch about ${GlowPolicy.SPREAD_FACTOR} times the distance wide. The wall shows a coarse, blurry picture of about ${zones.first} × ${zones.second} zones. It is a glow, not a sharp image.")
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            GlowPolicy.gaps.forEach{g->FilterChip(selected=glowGap==g,onClick={glowGap=g},label={Text("$g cm")},modifier=Modifier.heightIn(min=48.dp))}
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            GlowPolicy.pictures.forEachIndexed{i,picture->FilterChip(selected=glowPicture==i,onClick={glowPicture=i},label={Text(picture.name)},modifier=Modifier.heightIn(min=48.dp))}
+        }
+        Button(onClick={glow.startPicture(scope,glowPicture,glowGap)},enabled=!running&&!glow.running,modifier=Modifier.heightIn(min=48.dp)){Text("Show glow picture (10 s)")}
+        OutlinedButton(onClick={measure{glow.startGlow(scope,context,owner,glowGap)}},enabled=!running&&!glow.running,modifier=Modifier.heightIn(min=48.dp)){Text("Measure the glow with the front camera")}
+        Text("A 6-second countdown lets you place the phone. The test takes about 15 seconds at full screen brightness, with no flashing. The front camera faces the wall and counts how well four screen zones can be told apart. At very close range it sees little wall, so treat the number as a trend. Stop the back camera first.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        glow.results.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
+    }
+    PrismPanel("07 / MAGNIFIER EVENNESS","Even out a magnifier's dim edges"){
+        Text("With a household magnifier in front of the screen, the picture is dimmer at the edges. The front camera sees the patch on the wall, measures the edge against the centre, then the screen dims its centre to match. This evens the picture and costs some light.")
+        OutlinedButton(onClick={measure{glow.startEvenness(scope,context,owner)}},enabled=!running&&!glow.running,modifier=Modifier.heightIn(min=48.dp)){Text("Measure and correct (about 20 s)")}
+        Text("Set up Magnifier mode first, in a dark room. The result appears under the close-range glow results.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     PrismPanel("05 / YOUR IDEA","Try it and record what happened"){
         OutlinedTextField(value=idea,onValueChange={idea=it.take(500)},label={Text("What did you try and what did you see?")},modifier=Modifier.fillMaxWidth(),minLines=3)

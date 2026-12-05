@@ -39,6 +39,30 @@ class ProjectionPolicyTest {
         assertEquals(3,ProjectionLabPolicy.flashes(listOf(0.0,0.0,50.0,50.0,0.0,0.0,50.0,0.0,50.0,0.0)));assertEquals(0,ProjectionLabPolicy.flashes(listOf(10.0,10.5,10.0)))
         assertEquals(5.0,ProjectionLabPolicy.observedRate(10,2.0),1e-9)
     }
+    @Test fun glowRules() {
+        assertEquals(Pair(5,3),GlowPolicy.zones(2.0));assertEquals(1,GlowPolicy.zones(10.0).first);assertTrue(GlowPolicy.zones(0.0).first>=1)
+        assertTrue(GlowPolicy.zones(1.0).first>GlowPolicy.zones(3.0).first)
+        val arrow=GlowPolicy.cells(GlowPolicy.pictures[0].rows,10,5)
+        assertEquals(50,arrow.size);assertEquals(1.0,arrow[22],0.0);assertEquals(0.0,arrow[0],0.0);assertTrue(GlowPolicy.cells(listOf("#."),0,1).isEmpty())
+        assertEquals(listOf(1.0),GlowPolicy.cells(listOf("##","##"),1,1))
+        val sharp=List(4){r->DoubleArray(4){if(it==r)40.0 else 0.0}}
+        assertTrue(GlowPolicy.separation(sharp)!!>0.9)
+        val blob=List(4){DoubleArray(4){10.0}}
+        assertTrue(GlowPolicy.separation(blob)!!<0.05);assertNull(GlowPolicy.separation(List(4){r->DoubleArray(4){if(r==0&&it==0)0.1 else 0.0}}))
+        assertEquals("Zones resolved",GlowPolicy.verdict(0.8));assertEquals("Blurry but distinguishable",GlowPolicy.verdict(0.4));assertEquals("One blob",GlowPolicy.verdict(0.1))
+        val identity=List(4){r->DoubleArray(4){if(it==r)50.0 else 0.0}}
+        assertEquals(4,GlowPolicy.effectiveRank(identity));assertEquals(1,GlowPolicy.effectiveRank(blob));assertEquals(0,GlowPolicy.effectiveRank(List(2){DoubleArray(2)}))
+        val sv=GlowPolicy.singularValues(listOf(doubleArrayOf(3.0,0.0),doubleArrayOf(0.0,1.0)))
+        assertEquals(3.0,sv[0],1e-9);assertEquals(1.0,sv[1],1e-9)
+        assertArrayEquals(doubleArrayOf(1.0,3.0,5.0,7.0),GlowPolicy.regionMeans(doubleArrayOf(1.0,1.0,3.0,3.0,1.0,1.0,3.0,3.0,5.0,5.0,7.0,7.0,5.0,5.0,7.0,7.0),4,4)!!,1e-9)
+        val flat=DoubleArray(64)
+        val lit=DoubleArray(64){val x=it%8;val y=it/8;val rho=kotlin.math.max(kotlin.math.abs(x-3.5),kotlin.math.abs(y-3.5))/3.5;200*(1-0.4*rho*rho)}
+        val ratio=GlowPolicy.edgeRatio(lit,flat,8,8)!!
+        assertTrue(ratio>0.55&&ratio<0.8);assertNull(GlowPolicy.edgeRatio(flat,flat,8,8))
+        assertEquals(1.0,GlowPolicy.evenGain(1.0,0.6),1e-9);assertEquals(0.6,GlowPolicy.evenGain(0.0,0.6),1e-9);assertEquals(1.0,GlowPolicy.evenGain(0.5,Double.NaN),0.0)
+        val kept=GlowPolicy.lightKept(0.6)
+        assertTrue(kept>0.6&&kept<1.0);assertEquals(1.0,GlowPolicy.lightKept(1.0),0.0)
+    }
     @Test fun elapsedFormat() {
         assertEquals("00:00",formatElapsed(-5))
         assertEquals("01:05",formatElapsed(65_000))

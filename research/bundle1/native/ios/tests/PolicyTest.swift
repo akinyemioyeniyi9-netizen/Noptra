@@ -133,6 +133,29 @@ import Foundation
         for _ in 0..<100{motion.tick(0.067)}
         precondition(motion.energy<0.001 && motion.spark<0.001 && motion.pulse<0.001)
         precondition(ReactiveAudioMotion.bounded(10)==1 && ReactiveAudioMotion.bounded(Double.nan)==0)
+        precondition(GlowPolicy.zones(gapCM:2).cols==5 && GlowPolicy.zones(gapCM:2).rows==3 && GlowPolicy.zones(gapCM:10).cols==1 && GlowPolicy.zones(gapCM:0).cols>=1)
+        precondition(GlowPolicy.zones(gapCM:1).cols>GlowPolicy.zones(gapCM:3).cols)
+        let arrow=GlowPolicy.cells(GlowPolicy.pictures[0].rows,cols:10,rows:5)
+        precondition(arrow.count==50 && arrow[22]==1 && arrow[0]==0 && GlowPolicy.cells(["#."],cols:0,rows:1).isEmpty)
+        precondition(GlowPolicy.cells(["##","##"],cols:1,rows:1)==[1])
+        let sharp:[[Double]]=(0..<4).map{r in (0..<4).map{$0==r ? 40:0}}
+        precondition(GlowPolicy.separation(sharp)! > 0.9)
+        let blob:[[Double]]=[[10,10,10,10],[10,10,10,10],[10,10,10,10],[10,10,10,10]]
+        precondition(GlowPolicy.separation(blob)! < 0.05 && GlowPolicy.separation([[0.1,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]])==nil)
+        precondition(GlowPolicy.verdict(separation:0.8)=="Zones resolved" && GlowPolicy.verdict(separation:0.4)=="Blurry but distinguishable" && GlowPolicy.verdict(separation:0.1)=="One blob")
+        let identity:[[Double]]=(0..<4).map{r in (0..<4).map{$0==r ? 50:0}}
+        precondition(GlowPolicy.effectiveRank(identity)==4 && GlowPolicy.effectiveRank(blob)==1 && GlowPolicy.effectiveRank([[0,0],[0,0]])==0)
+        let sv=GlowPolicy.singularValues([[3,0],[0,1]])
+        precondition(abs(sv[0]-3)<1e-9 && abs(sv[1]-1)<1e-9)
+        precondition(GlowPolicy.regionMeans([1,1,3,3,1,1,3,3,5,5,7,7,5,5,7,7],width:4,height:4)! == [1,3,5,7])
+        let flat=[Double](repeating:0,count:64)
+        var lit=flat
+        for y in 0..<8{for x in 0..<8{let rho=max(abs(Double(x)-3.5),abs(Double(y)-3.5))/3.5;lit[y*8+x]=200*(1-0.4*rho*rho)}}
+        let ratio=GlowPolicy.edgeRatio(lit,baseline:flat,width:8,height:8)!
+        precondition(ratio>0.55 && ratio<0.8 && GlowPolicy.edgeRatio(flat,baseline:flat,width:8,height:8)==nil)
+        precondition(abs(GlowPolicy.evenGain(rho:1,edgeRatio:0.6)-1)<1e-9 && abs(GlowPolicy.evenGain(rho:0,edgeRatio:0.6)-0.6)<1e-9 && GlowPolicy.evenGain(rho:0.5,edgeRatio:Double.nan)==1)
+        let kept=GlowPolicy.lightKept(edgeRatio:0.6)
+        precondition(kept>0.6 && kept<1 && GlowPolicy.lightKept(edgeRatio:1)==1)
         print("Swift safety, brand, document, playback and queue policy assertions passed")
     }
 }

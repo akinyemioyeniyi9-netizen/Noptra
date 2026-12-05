@@ -162,6 +162,9 @@ private struct ARCameraView:UIViewRepresentable {
 struct ProjectionLabView:View {
     @ObservedObject var lab:OpticalLab
     @StateObject private var model=ProjectionLabModel()
+    @StateObject private var glow=GlowRunner()
+    @State private var glowGap=2.0
+    @State private var glowPicture=0
     @Environment(\.scenePhase) private var phase
     @State private var idea=""
     private func value(_ number:Double?,_ unit:String,_ format:String="%.0f")->String{number.map{String(format:format,$0)+unit} ?? "—"}
@@ -200,6 +203,21 @@ struct ProjectionLabView:View {
                     Text("Start the camera and point it at the torch spot on the wall. The camera counts up to about 30 flashes a second.").font(.caption).foregroundStyle(.secondary)
                     ForEach(model.results,id:\.self){Text($0).font(.footnote.monospacedDigit()).textSelection(.enabled)}
                 }
+                PrismPanel(title:"06 / CLOSE-RANGE GLOW",subtitle:"A real, very small projection") {
+                    let zones=GlowPolicy.zones(gapCM:glowGap)
+                    Text("Hold the screen facing a plain wall a few centimetres away, in a dim room. With no lens, each lit pixel spreads into a soft patch about \(String(format:"%.1f",GlowPolicy.spreadFactor)) times the distance wide. The wall shows a coarse, blurry picture of about \(zones.cols) × \(zones.rows) zones. It is a glow, not a sharp image.").font(.subheadline)
+                    Picker("Distance from wall",selection:$glowGap){ForEach(GlowPolicy.gaps,id:\.self){Text("\(Int($0)) cm").tag($0)}}.pickerStyle(.segmented).frame(minHeight:44)
+                    Picker("Picture",selection:$glowPicture){ForEach(0..<GlowPolicy.pictures.count,id:\.self){Text(GlowPolicy.pictures[$0].name).tag($0)}}.pickerStyle(.segmented).frame(minHeight:44)
+                    Button("Show glow picture (10 s)"){model.stop();glow.startPicture(index:glowPicture,gap:glowGap)}.buttonStyle(.borderedProminent).frame(minHeight:44).disabled(model.running)
+                    Button("Measure the glow with the front camera"){model.stop();glow.startGlow(gap:glowGap)}.buttonStyle(.bordered).frame(minHeight:44).disabled(model.running)
+                    Text("A 6-second countdown lets you place the phone. The test takes about 15 seconds at full screen brightness, with no flashing. The front camera faces the wall and counts how well four screen zones can be told apart. At very close range it sees little wall, so treat the number as a trend. Stop the back camera first.").font(.caption).foregroundStyle(.secondary)
+                    ForEach(glow.results,id:\.self){Text($0).font(.footnote).textSelection(.enabled)}
+                }
+                PrismPanel(title:"07 / MAGNIFIER EVENNESS",subtitle:"Even out a magnifier's dim edges") {
+                    Text("With a household magnifier in front of the screen, the picture is dimmer at the edges. The front camera sees the patch on the wall, measures the edge against the centre, then the screen dims its centre to match. This evens the picture and costs some light.").font(.subheadline)
+                    Button("Measure and correct (about 20 s)"){model.stop();glow.startEvenness()}.buttonStyle(.bordered).frame(minHeight:44).disabled(model.running)
+                    Text("Set up Magnifier mode first, in a dark room. The result appears under the close-range glow results.").font(.caption).foregroundStyle(.secondary)
+                }
                 PrismPanel(title:"05 / YOUR IDEA",subtitle:"Try it and record what happened") {
                     TextField("What did you try and what did you see?",text:$idea,axis:.vertical).lineLimit(3...6).padding(10).background(.regularMaterial,in:RoundedRectangle(cornerRadius:SkimeTokens.radiusControl))
                     Button("Save with current readings"){
@@ -211,7 +229,8 @@ struct ProjectionLabView:View {
                 }
             }.padding(16)
         }
-        .onDisappear{model.stop()}
+        .fullScreenCover(isPresented:Binding(get:{glow.running},set:{if !$0{glow.cancel()}})){GlowRunView(runner:glow)}
+        .onDisappear{model.stop();glow.cancel()}
         .onChange(of:phase){_,new in if new != .active{model.stop()}}
     }
 }

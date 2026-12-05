@@ -93,6 +93,124 @@ enum ProjectionLabPolicy {
     }
     static func observedRate(flashes:Int,seconds:Double)->Double{seconds>0 && seconds.isFinite ? Double(flashes)/seconds:0}
 }
+// Close-range glow: a screen held a few centimetres from a wall lights it with no lens, so every lit pixel
+// spreads into a soft patch. These rules size the coarse picture the wall can show and read the camera's
+// measurements. Light is linear, so lit zones add up and the matrix H below is the camera's response to each zone.
+enum GlowPolicy {
+    static let screenWidthCM=14.0,screenHeightCM=6.5
+    static let spreadFactor=1.29            // half-intensity width of a lit pixel as a multiple of the screen-to-wall gap (Lambertian estimate)
+    static let gaps:[Double]=[1,2,3,5,10]
+    static let countdown=6.0,settle=2.0,baseline=1.5,zoneSeconds=1.5,settleBeforeMeasure=0.5,pictureSeconds=10.0
+    static let minSignal=8.0                // smallest total camera response, in 0-255 grey levels, that counts as a measurement
+    static func spreadCM(_ gapCM:Double)->Double{gapCM.isFinite && gapCM>0 ? spreadFactor*gapCM:spreadFactor}
+    // Coarse zones the wall can show at this gap: the screen's size divided by one patch width.
+    static func zones(gapCM:Double)->(cols:Int,rows:Int){
+        let spread=spreadCM(gapCM)
+        return (max(1,Int((screenWidthCM/spread).rounded())),max(1,Int((screenHeightCM/spread).rounded())))
+    }
+    static let pictures:[(name:String,rows:[String])]=[
+        ("Arrow",["....#.....","....##....","##########","....##....","....#....."]),
+        ("Plus",["....##....","....##....","##########","....##....","....##...."]),
+        ("Left half",["#####.....","#####.....","#####.....","#####.....","#####....."])
+    ]
+    // Brightness 0 to 1 for each coarse zone (row by row) of a picture drawn on a finer grid.
+    static func cells(_ picture:[String],cols:Int,rows:Int)->[Double]{
+        guard cols>0,rows>0,let width=picture.first?.count,width>0,!picture.isEmpty,picture.allSatisfy({$0.count==width}) else{return []}
+        let grid=picture.map{Array($0)}
+        var out=[Double]()
+        for cy in 0..<rows{for cx in 0..<cols{
+            var lit=0
+            for j in 0..<5{for i in 0..<5{
+                let x=min(width-1,Int((Double(cx)+(Double(i)+0.5)/5)/Double(cols)*Double(width)))
+                let y=min(grid.count-1,Int((Double(cy)+(Double(j)+0.5)/5)/Double(rows)*Double(grid.count)))
+                if grid[y][x]=="#"{lit+=1}
+            }}
+            out.append(Double(lit)/25)
+        }}
+        return out
+    }
+    // Mean of a grid's four quarters in the order top-left, top-right, bottom-left, bottom-right.
+    static func regionMeans(_ grid:[Double],width:Int,height:Int)->[Double]?{
+        guard width>=2,height>=2,grid.count>=width*height else{return nil}
+        var sums=[Double](repeating:0,count:4),counts=[Double](repeating:0,count:4)
+        for y in 0..<height{for x in 0..<width{
+            let region=(y<height/2 ? 0:2)+(x<width/2 ? 0:1)
+            sums[region]+=grid[y*width+x];counts[region]+=1
+        }}
+        return (0..<4).map{sums[$0]/counts[$0]}
+    }
+    // How well two lit zones can be told apart in the camera's view, 0 to 1. h[r][c] is camera quarter r's response to
+    // screen quarter c with the dark baseline removed. The camera's axes may be turned against the screen's, so the
+    // best of the four pairings counts. Nil when too little light reached the camera.
+    static func separation(_ h:[[Double]])->Double?{
+        guard h.count==4,h.allSatisfy({$0.count==4}) else{return nil}
+        let signal=h.reduce(0){$0+$1.reduce(0){$0+abs($1)}}
+        guard signal>=minSignal else{return nil}
+        func split(_ camA:[Int],_ zoneA:[Int],_ zoneB:[Int],_ camB:[Int])->Double{
+            func sum(_ rows:[Int],_ cols:[Int])->Double{rows.reduce(0){a,r in a+cols.reduce(0){$0+h[r][$1]}}}
+            return abs((sum(camA,zoneA)-sum(camA,zoneB))-(sum(camB,zoneA)-sum(camB,zoneB)))/signal
+        }
+        let left=[0,2],right=[1,3],top=[0,1],bottom=[2,3]
+        return [split(left,left,right,right),split(top,left,right,bottom),split(left,top,bottom,right),split(top,top,bottom,bottom)].max()
+    }
+    static func verdict(separation:Double?)->String{
+        guard let s=separation else{return "Not enough light reached the camera"}
+        return s>=0.6 ? "Zones resolved":s>=0.25 ? "Blurry but distinguishable":"One blob"
+    }
+    // Singular values of a small matrix (rows of equal length), largest first, from the eigenvalues of HᵀH.
+    static func singularValues(_ h:[[Double]])->[Double]{
+        guard let n=h.first?.count,n>0,h.allSatisfy({$0.count==n}) else{return []}
+        var a=[[Double]](repeating:[Double](repeating:0,count:n),count:n)
+        for i in 0..<n{for j in 0..<n{a[i][j]=h.reduce(0){$0+$1[i]*$1[j]}}}
+        for _ in 0..<60{
+            var off=0.0
+            for i in 0..<n{for j in 0..<n where i != j{off+=a[i][j]*a[i][j]}}
+            if off<1e-18{break}
+            for p in 0..<max(0,n-1){for q in (p+1)..<n where abs(a[p][q])>1e-15{
+                let theta=(a[q][q]-a[p][p])/(2*a[p][q])
+                let t=(theta>=0 ? 1.0:-1.0)/(abs(theta)+(theta*theta+1).squareRoot())
+                let c=1/(t*t+1).squareRoot(),s=t*c
+                for k in 0..<n{let x=a[k][p],y=a[k][q];a[k][p]=c*x-s*y;a[k][q]=s*x+c*y}
+                for k in 0..<n{let x=a[p][k],y=a[q][k];a[p][k]=c*x-s*y;a[q][k]=s*x+c*y}
+            }}
+        }
+        return (0..<n).map{max(0,a[$0][$0]).squareRoot()}.sorted(by:>)
+    }
+    // Singular values above 10% of the largest, when the largest is a real signal.
+    static func effectiveRank(_ h:[[Double]])->Int{
+        let values=singularValues(h)
+        guard let top=values.first,top>=minSignal else{return 0}
+        return values.filter{$0>=top*0.1}.count
+    }
+    // Magnifier evenness. Edge-to-centre brightness of the bright patch in the camera's view, with the dark baseline removed.
+    static func edgeRatio(_ grid:[Double],baseline base:[Double],width:Int,height:Int)->Double?{
+        guard width>=4,height>=4,grid.count>=width*height,base.count>=width*height else{return nil}
+        let diff=(0..<width*height).map{max(0,grid[$0]-base[$0])}
+        guard let peak=diff.max(),peak>=8 else{return nil}
+        var minX = width, maxX = -1, minY = height, maxY = -1
+        for y in 0..<height{for x in 0..<width where diff[y*width+x]>=peak*0.25{minX=min(minX,x);maxX=max(maxX,x);minY=min(minY,y);maxY=max(maxY,y)}}
+        guard maxX-minX>=3,maxY-minY>=3 else{return nil}
+        let cx=Double(minX+maxX)/2,cy=Double(minY+maxY)/2,hw=Double(maxX-minX)/2,hh=Double(maxY-minY)/2
+        var centre=0.0,centreN=0.0,edge=0.0,edgeN=0.0
+        for y in minY...maxY{for x in minX...maxX{
+            let rho=max(abs(Double(x)-cx)/hw,abs(Double(y)-cy)/hh)
+            if rho<=0.3{centre+=diff[y*width+x];centreN+=1}else if rho>=0.8{edge+=diff[y*width+x];edgeN+=1}
+        }}
+        guard centreN>0,edgeN>0,centre>0 else{return nil}
+        return (edge/edgeN)/(centre/centreN)
+    }
+    // Multiplier 0 to 1 applied to the picture so the dim edges match the centre. rho is 0 at the centre and 1 at the edge.
+    static func evenGain(rho:Double,edgeRatio:Double)->Double{
+        let r=min(1,max(0.2,edgeRatio.isFinite ? edgeRatio:1)),d=min(1,max(0,rho.isFinite ? rho:0))
+        return min(1,r/(1-(1-r)*d*d))
+    }
+    // Share of the light kept after evening out the picture.
+    static func lightKept(edgeRatio:Double)->Double{
+        var total=0.0
+        for i in 0..<21{for j in 0..<21{total+=evenGain(rho:max(abs(Double(i)-10),abs(Double(j)-10))/10,edgeRatio:edgeRatio)}}
+        return total/441
+    }
+}
 func formatElapsed(_ interval:TimeInterval)->String{
     let seconds=Int(max(0,interval))
     return seconds>=3600 ? String(format:"%d:%02d:%02d",seconds/3600,seconds%3600/60,seconds%60):String(format:"%02d:%02d",seconds/60,seconds%60)
