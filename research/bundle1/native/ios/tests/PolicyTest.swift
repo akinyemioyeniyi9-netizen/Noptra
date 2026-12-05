@@ -15,6 +15,14 @@ import Foundation
         precondition(abs(ProjectorGeometry.widthCM-30.99)<0.05)
         precondition(abs(ProjectorGeometry.heightCM-17.43)<0.05)
         precondition(ProjectorGeometry.horizontalFOV(20)>ProjectorGeometry.horizontalFOV(50))
+        let lens=ProjectionSettings().withMode(.lens)
+        precondition(lens.mirror && lens.flip && lens.dark && lens.scaleX == -1 && lens.scaleY == -1)
+        precondition(!ProjectionSettings().withMode(.wall).mirror)
+        precondition(lens.withMode(.screen)==ProjectionSettings())
+        precondition(ProjectionSettings(keystoneH:99).normalized().keystoneH==30)
+        precondition(ProjectionSettings(margin:-5).normalized().margin==0)
+        precondition(ProjectionSettings.decode(lens.encoded())==lens)
+        precondition(ProjectionSettings.decode("garbage")==ProjectionSettings() && ProjectionSettings.decode(nil)==ProjectionSettings())
         let expected="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
         for input in [expected,"https://youtu.be/dQw4w9WgXcQ?si=abc","https://www.youtube.com/shorts/dQw4w9WgXcQ"] {
             precondition(VideoLinks.youtubeURL(input)?.absoluteString==expected)

@@ -9,6 +9,40 @@ internal object ProjectorGeometry {
     val heightCM=14.0*2.54*9/sqrt(337.0)
     fun horizontalFov(distance:Double)=2*atan(widthCM/(2*distance.coerceIn(5.0,50.0)))*180/Math.PI
 }
+// How presented content is prepared for an external screen, a lens or a plain wall. Pure data, no hardware access.
+internal enum class ProjectionMode(val label:String,val summary:String){
+    SCREEN("Screen","This phone or a connected screen"),
+    LENS("Lens","Phone screen behind a magnifier lens, held 10 to 50 cm from a wall"),
+    WALL("Plain wall","Bright content on a black surround for a wall or pico projector")
+}
+internal data class ProjectionSettings(
+    val mode:ProjectionMode=ProjectionMode.SCREEN,
+    val mirror:Boolean=false,
+    val flip:Boolean=false,
+    val keystoneH:Int=0,
+    val keystoneV:Int=0,
+    val margin:Int=0
+){
+    val dark get()=mode!=ProjectionMode.SCREEN
+    val scaleX get()=if(mirror)-1f else 1f
+    val scaleY get()=if(flip)-1f else 1f
+    fun normalized()=copy(keystoneH=keystoneH.coerceIn(-30,30),keystoneV=keystoneV.coerceIn(-30,30),margin=margin.coerceIn(0,48))
+    // A single convex lens inverts the image, so the lens preset pre-rotates content by 180 degrees (mirror + flip).
+    fun withMode(next:ProjectionMode)=when(next){
+        ProjectionMode.SCREEN->ProjectionSettings()
+        ProjectionMode.LENS->ProjectionSettings(next,mirror=true,flip=true,margin=16)
+        ProjectionMode.WALL->ProjectionSettings(next,margin=8)
+    }
+    fun encode()=listOf(mode.name,mirror,flip,keystoneH,keystoneV,margin).joinToString("|")
+    companion object{
+        fun decode(text:String?):ProjectionSettings{
+            val p=text?.split("|") ?: return ProjectionSettings()
+            if(p.size!=6)return ProjectionSettings()
+            val mode=ProjectionMode.values().firstOrNull{it.name==p[0]} ?: return ProjectionSettings()
+            return ProjectionSettings(mode,p[1]=="true",p[2]=="true",p[3].toIntOrNull() ?: 0,p[4].toIntOrNull() ?: 0,p[5].toIntOrNull() ?: 0).normalized()
+        }
+    }
+}
 internal object VideoLinks {
     fun canonical(input:String):String? = runCatching {
         val u=URI(input.trim())
