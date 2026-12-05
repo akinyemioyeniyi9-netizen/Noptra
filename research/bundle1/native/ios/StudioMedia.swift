@@ -364,7 +364,7 @@ struct ProjectorScreen:View {
                         .foregroundStyle(scheme == .dark ? Color(red:183.0/255,green:200.0/255,blue:221.0/255):Color(red:64.0/255,green:85.0/255,blue:111.0/255))
                 }
                 if !textSize.isAccessibilitySize{Spacer(minLength:0)}
-            }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(.thinMaterial,in:RoundedRectangle(cornerRadius:20))
+            }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(.thinMaterial,in:RoundedRectangle(cornerRadius:SkimeTokens.radiusCard))
         }
     }
     var body:some View {
@@ -382,7 +382,7 @@ struct ProjectorScreen:View {
                     SourceRow(title:"Documents",subtitle:"PDF, PowerPoint, Word, Excel & more",symbol:"doc.on.doc",color:scheme == .dark ? ember:Color(red:0.48,green:0.27,blue:0.07)){source = .documents;tick+=1}
                     Divider()
                     SourceRow(title:"Online",subtitle:"YouTube video links",symbol:"globe",color:scheme == .dark ? Color(red:0.78,green:0.68,blue:0.98):Color(red:0.36,green:0.22,blue:0.66)){source = .online;tick+=1}
-                }.padding(14).background(.thinMaterial,in:RoundedRectangle(cornerRadius:20)).overlay(RoundedRectangle(cornerRadius:20).strokeBorder(.primary.opacity(0.12),lineWidth:1)).disabled(busy)
+                }.padding(14).background(.thinMaterial,in:RoundedRectangle(cornerRadius:SkimeTokens.radiusCard)).overlay(RoundedRectangle(cornerRadius:SkimeTokens.radiusCard).strokeBorder(.primary.opacity(0.12),lineWidth:1)).disabled(busy)
                 if busy {ProgressView("Importing…")}
                 if !library.message.isEmpty {Text(library.message).font(.callout)}
                 if library.selected != nil{Text("Up next").font(.title3.weight(.semibold))}

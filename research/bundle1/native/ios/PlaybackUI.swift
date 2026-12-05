@@ -157,8 +157,8 @@ struct QueueList:View{
                             .accessibilityLabel("Remove \(item.name)")
                     }.font(.subheadline).buttonStyle(.plain)
                 }.padding(.horizontal,12).padding(.vertical,4)
-                    .background(.thinMaterial,in:RoundedRectangle(cornerRadius:14))
-                    .overlay(RoundedRectangle(cornerRadius:14).strokeBorder(.primary.opacity(0.12)))
+                    .background(.thinMaterial,in:RoundedRectangle(cornerRadius:SkimeTokens.radiusControl))
+                    .overlay(RoundedRectangle(cornerRadius:SkimeTokens.radiusControl).strokeBorder(.primary.opacity(0.12)))
             }
         }.animation(reduced ? nil:.spring(response:0.32,dampingFraction:0.86),value:library.items.map(\.id))
         .sensoryFeedback(.selection,trigger:editTick)
