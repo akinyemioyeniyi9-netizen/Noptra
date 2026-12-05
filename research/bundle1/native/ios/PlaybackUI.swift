@@ -131,7 +131,7 @@ struct QueueList:View{
             ForEach(Array(library.items.enumerated()),id:\.element.id){index,item in
                 VStack(alignment:.leading,spacing:4){
                     Button{
-                        library.select(item);onOpen?()
+                        editTick+=1;library.select(item);onOpen?()
                     }label:{
                         HStack(spacing:10){
                             Text(String(format:"%02d",index+1)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)

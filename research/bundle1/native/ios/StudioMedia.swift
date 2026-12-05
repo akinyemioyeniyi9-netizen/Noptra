@@ -306,8 +306,8 @@ struct StudioPrimaryButtonStyle:ButtonStyle{
 private struct StudioPressStyle:ButtonStyle {
     @Environment(\.accessibilityReduceMotion) var reduced
     func makeBody(configuration:Configuration)->some View {
-        configuration.label.scaleEffect(configuration.isPressed && !reduced ? 0.97 : 1)
-            .animation(reduced ? nil:.spring(response:0.3,dampingFraction:0.7),value:configuration.isPressed)
+        configuration.label.scaleEffect(configuration.isPressed && !reduced ? SkimeTokens.motionPressScale : 1)
+            .animation(reduced ? nil:.spring(response:0.3,dampingFraction:SkimeTokens.motionSpringDamping),value:configuration.isPressed)
     }
 }
 struct ProjectorScreen:View {
@@ -346,7 +346,7 @@ struct ProjectorScreen:View {
     @ViewBuilder private var workspacePreview:some View{
         if let item=library.selected,let url=library.url(item) {
             VStack(alignment:.leading,spacing:12){
-                if library.pendingNext != nil || library.confirmedNext != nil {NextPresentationChoice(library:library)}
+                if library.pendingNext != nil || library.confirmedNext != nil {NextPresentationChoice(library:library).transition(reduced ? AnyTransition.identity:AnyTransition.opacity.combined(with:AnyTransition.move(edge:.top)))}
                 if library.pendingNext==nil,let target=library.presentationTarget{
                     let layout=textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing:8)):AnyLayout(HStackLayout(spacing:8))
                     layout{
@@ -367,7 +367,8 @@ struct ProjectorScreen:View {
                         if !presenting{StudioPreview(library:library,item:item,url:url).id("\(item.id)-\(library.restart)")}
                     }
                 }
-            }.id("preview")
+            }.id("preview").animation(reduced ? nil:.spring(response:SkimeTokens.motionBase+0.1,dampingFraction:0.85),value:library.pendingNext?.id).animation(reduced ? nil:.spring(response:SkimeTokens.motionBase+0.1,dampingFraction:0.85),value:library.confirmedNext?.id)
+            .sensoryFeedback(.impact(weight:.medium),trigger:library.presentationActive)
         }else{
             let layout=textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:12)):AnyLayout(HStackLayout(spacing:14))
             layout{
