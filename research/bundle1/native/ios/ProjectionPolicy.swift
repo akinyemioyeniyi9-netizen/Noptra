@@ -27,12 +27,13 @@ struct ProjectionSettings:Equatable {
     var brightness = 0
     var sharpen = 0
     var lensWarp = 0
+    var evenness = 100
     var dark:Bool{mode != .screen}
     var scaleX:CGFloat{mirror ? -1:1}
     var scaleY:CGFloat{flip ? -1:1}
     func normalized()->ProjectionSettings{
         var copy=self
-        copy.keystoneH=min(30,max(-30,keystoneH));copy.keystoneV=min(30,max(-30,keystoneV));copy.margin=min(48,max(0,margin));copy.contrast=min(40,max(-20,contrast));copy.brightness=min(20,max(-20,brightness));copy.sharpen=min(100,max(0,sharpen));copy.lensWarp=min(30,max(-30,lensWarp))
+        copy.keystoneH=min(30,max(-30,keystoneH));copy.keystoneV=min(30,max(-30,keystoneV));copy.margin=min(48,max(0,margin));copy.contrast=min(40,max(-20,contrast));copy.brightness=min(20,max(-20,brightness));copy.sharpen=min(100,max(0,sharpen));copy.lensWarp=min(30,max(-30,lensWarp));copy.evenness=min(100,max(20,evenness))
         return copy
     }
     // A single convex lens inverts the image, so the lens preset pre-rotates content by 180 degrees (mirror + flip).
@@ -43,10 +44,10 @@ struct ProjectionSettings:Equatable {
         case .wall:return ProjectionSettings(mode:.wall,margin:8,contrast:15,brightness:5,sharpen:30)
         }
     }
-    func encoded()->String{[mode.rawValue,"\(mirror)","\(flip)","\(keystoneH)","\(keystoneV)","\(margin)","\(contrast)","\(brightness)","\(sharpen)","\(lensWarp)"].joined(separator:"|")}
+    func encoded()->String{[mode.rawValue,"\(mirror)","\(flip)","\(keystoneH)","\(keystoneV)","\(margin)","\(contrast)","\(brightness)","\(sharpen)","\(lensWarp)","\(evenness)"].joined(separator:"|")}
     static func decode(_ text:String?)->ProjectionSettings{
-        guard let parts=text?.split(separator:"|",omittingEmptySubsequences:false).map(String.init),(parts.count==6||parts.count==8||parts.count==9||parts.count==10),let mode=ProjectionMode(rawValue:parts[0]) else{return ProjectionSettings()}
-        return ProjectionSettings(mode:mode,mirror:parts[1]=="true",flip:parts[2]=="true",keystoneH:Int(parts[3]) ?? 0,keystoneV:Int(parts[4]) ?? 0,margin:Int(parts[5]) ?? 0,contrast:parts.count>6 ? (Int(parts[6]) ?? 0):0,brightness:parts.count>7 ? (Int(parts[7]) ?? 0):0,sharpen:parts.count>8 ? (Int(parts[8]) ?? 0):0,lensWarp:parts.count>9 ? (Int(parts[9]) ?? 0):0).normalized()
+        guard let parts=text?.split(separator:"|",omittingEmptySubsequences:false).map(String.init),(parts.count==6||parts.count==8||parts.count==9||parts.count==10||parts.count==11),let mode=ProjectionMode(rawValue:parts[0]) else{return ProjectionSettings()}
+        return ProjectionSettings(mode:mode,mirror:parts[1]=="true",flip:parts[2]=="true",keystoneH:Int(parts[3]) ?? 0,keystoneV:Int(parts[4]) ?? 0,margin:Int(parts[5]) ?? 0,contrast:parts.count>6 ? (Int(parts[6]) ?? 0):0,brightness:parts.count>7 ? (Int(parts[7]) ?? 0):0,sharpen:parts.count>8 ? (Int(parts[8]) ?? 0):0,lensWarp:parts.count>9 ? (Int(parts[9]) ?? 0):0,evenness:parts.count>10 ? (Int(parts[10]) ?? 100):100).normalized()
     }
 }
 // Light unsharp mask for still images (RGBA bytes). Lens and wall output loses fine detail, so detail is lifted.
@@ -97,6 +98,28 @@ enum LensWarp {
                     let i=(iy*width+ix)*4
                     out[o]=pixels[i];out[o+1]=pixels[i+1];out[o+2]=pixels[i+2];out[o+3]=pixels[i+3]
                 }else{out[o+3]=255}
+            }
+        }
+        return out
+    }
+}
+// Edge evenness: a magnifier lens leaves the picture edges dimmer than the centre. Dimming the centre toward the edges
+// evens it out at the cost of some light. `ratio` is the measured edge-to-centre brightness in percent (100 = already even).
+enum Evenness {
+    // Multiplier 0...1 at normalised radius rho (0 centre, 1 edge). Same model as the Projection Lab's evenness correction.
+    static func gain(_ rho:Float,_ ratio:Int)->Float{
+        let r=Float(min(100,max(20,ratio)))/100,d=min(1,max(0,rho))
+        return min(1,r/(1-(1-r)*d*d))
+    }
+    static func apply(_ pixels:[UInt8],width:Int,height:Int,ratio:Int)->[UInt8]{
+        guard ratio<100,width>=2,height>=2,pixels.count>=width*height*4 else{return pixels}
+        var out=pixels
+        for y in 0..<height{
+            for x in 0..<width{
+                let nx=abs((Float(x)+0.5)/Float(width)*2-1),ny=abs((Float(y)+0.5)/Float(height)*2-1)
+                let g=gain(max(nx,ny),ratio)
+                let i=(y*width+x)*4
+                for c in 0..<3{out[i+c]=UInt8(min(255,max(0,Float(pixels[i+c])*g)))}
             }
         }
         return out

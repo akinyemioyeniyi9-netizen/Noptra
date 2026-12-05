@@ -81,6 +81,9 @@ struct ProjectionAdjustSheet:View {
                 Section(header:Text("Lens distortion (stills): \(s.lensWarp)"),footer:Text("Set it until the test pattern grid looks straight through your lens.")){
                     Slider(value:Binding(get:{Double(s.lensWarp)},set:{var n=s;n.lensWarp=Int($0);library.updateProjection(n)}),in:-30...30,step:1).accessibilityLabel("Lens distortion correction")
                 }
+                Section(header:Text("Edge evenness (stills): \(s.evenness)%"),footer:Text("100 leaves the picture as is. Lower it to the edge brightness the Projection Lab measured, to even out dim lens edges. It costs some light.")){
+                    Slider(value:Binding(get:{Double(s.evenness)},set:{var n=s;n.evenness=Int($0);library.updateProjection(n)}),in:20...100,step:1).accessibilityLabel("Edge evenness")
+                }
                 Section("Margin: \(s.margin) pt"){
                     Slider(value:Binding(get:{Double(s.margin)},set:{var n=s;n.margin=Int($0);library.updateProjection(n)}),in:0...48,step:1).accessibilityLabel("Margin")
                 }

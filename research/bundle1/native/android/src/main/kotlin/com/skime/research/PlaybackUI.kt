@@ -233,12 +233,13 @@ internal sealed interface StudioSnapshot{
     }
     val sharpen=library.projection.sharpen
     val lensWarp=library.projection.lensWarp
-    val shown by produceState<Bitmap?>(bitmap,bitmap,sharpen,lensWarp){
+    val evenness=library.projection.evenness
+    val shown by produceState<Bitmap?>(bitmap,bitmap,sharpen,lensWarp,evenness){
         val source=bitmap
-        value=if(source==null||(sharpen<=0&&lensWarp==0))source else withContext(Dispatchers.Default){runCatching{
+        value=if(source==null||(sharpen<=0&&lensWarp==0&&evenness>=100))source else withContext(Dispatchers.Default){runCatching{
             val w=source.width;val h=source.height
             val pixels=IntArray(w*h);source.getPixels(pixels,0,w,0,0,w,h)
-            Bitmap.createBitmap(LensWarp.apply(Sharpen.apply(pixels,w,h,sharpen),w,h,lensWarp),w,h,Bitmap.Config.ARGB_8888)
+            Bitmap.createBitmap(Evenness.apply(LensWarp.apply(Sharpen.apply(pixels,w,h,sharpen),w,h,lensWarp),w,h,evenness),w,h,Bitmap.Config.ARGB_8888)
         }.getOrDefault(source)}
     }
     LaunchedEffect(bitmap,decoded){if(decoded){val image=bitmap;if(image!=null){

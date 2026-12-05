@@ -36,6 +36,10 @@ import Foundation
         let warpGrid=(1...16).map{UInt8($0)}
         let warpRGBA=warpGrid.flatMap{[$0,$0,$0,UInt8(255)]}
         precondition(LensWarp.apply(warpRGBA,width:4,height:4,k:0)==warpRGBA && LensWarp.apply(warpRGBA,width:4,height:4,k:20).count==64)
+        precondition(ProjectionSettings().evenness==100 && ProjectionSettings(evenness:1).normalized().evenness==20 && ProjectionSettings.decode(ProjectionSettings(evenness:60).encoded()).evenness==60)
+        precondition(abs(Evenness.gain(1,100)-1)<0.0001 && abs(Evenness.gain(1,60)-0.6)<0.0001 && Evenness.gain(0,60)>=Evenness.gain(1,60))
+        let evenFlat=[UInt8](repeating:192,count:16*4)
+        precondition(Evenness.apply(evenFlat,width:4,height:4,ratio:100)==evenFlat && Evenness.apply(evenFlat,width:4,height:4,ratio:50)[0]<=192)
         let wallCal=ProjectionSettings().withMode(.wall)
         precondition(WallCalibration.next(wallCal,measured:20).contrast>wallCal.contrast)
         precondition(WallCalibration.next(wallCal,measured:90).brightness<wallCal.brightness)
