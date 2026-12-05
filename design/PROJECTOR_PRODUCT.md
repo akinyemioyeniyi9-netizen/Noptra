@@ -13,3 +13,6 @@ Retain Filament 1.81.0 and original GLB animation. Use transparent swapchain, tr
 
 ## Evidence
 Automated numerical, link-validation, geometry, brand, safety and native build checks; runtime screen captures. Actual media picker flows, video formats, persistence, launch sound and compositing require physical-device testing. No production or physical projection claim.
+
+## Projection modes (0.7)
+Screen (this phone or a connected screen), Lens (pre-mirrored and flipped content for a phone behind a user-supplied magnifier at 10 to 50 cm; the Mandate currently forbids external optical attachments, so this needs a recorded Product Owner decision) and Plain wall (bright content on a black surround for a wall or pico projector). Corrections: mirror, flip, keystone (+-30), margin. A test pattern supports alignment. External displays are used through system mirroring (HDMI/USB-C, Cast, AirPlay); the app detects them and offers the platform's connection UI. Presenter tools: timer, blackout, pointer. Physical image formation by the phone itself remains unavailable.
