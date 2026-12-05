@@ -26,12 +26,13 @@ struct ProjectionSettings:Equatable {
     var contrast = 0
     var brightness = 0
     var sharpen = 0
+    var lensWarp = 0
     var dark:Bool{mode != .screen}
     var scaleX:CGFloat{mirror ? -1:1}
     var scaleY:CGFloat{flip ? -1:1}
     func normalized()->ProjectionSettings{
         var copy=self
-        copy.keystoneH=min(30,max(-30,keystoneH));copy.keystoneV=min(30,max(-30,keystoneV));copy.margin=min(48,max(0,margin));copy.contrast=min(40,max(-20,contrast));copy.brightness=min(20,max(-20,brightness));copy.sharpen=min(100,max(0,sharpen))
+        copy.keystoneH=min(30,max(-30,keystoneH));copy.keystoneV=min(30,max(-30,keystoneV));copy.margin=min(48,max(0,margin));copy.contrast=min(40,max(-20,contrast));copy.brightness=min(20,max(-20,brightness));copy.sharpen=min(100,max(0,sharpen));copy.lensWarp=min(30,max(-30,lensWarp))
         return copy
     }
     // A single convex lens inverts the image, so the lens preset pre-rotates content by 180 degrees (mirror + flip).
@@ -42,10 +43,10 @@ struct ProjectionSettings:Equatable {
         case .wall:return ProjectionSettings(mode:.wall,margin:8,contrast:15,brightness:5,sharpen:30)
         }
     }
-    func encoded()->String{[mode.rawValue,"\(mirror)","\(flip)","\(keystoneH)","\(keystoneV)","\(margin)","\(contrast)","\(brightness)","\(sharpen)"].joined(separator:"|")}
+    func encoded()->String{[mode.rawValue,"\(mirror)","\(flip)","\(keystoneH)","\(keystoneV)","\(margin)","\(contrast)","\(brightness)","\(sharpen)","\(lensWarp)"].joined(separator:"|")}
     static func decode(_ text:String?)->ProjectionSettings{
-        guard let parts=text?.split(separator:"|",omittingEmptySubsequences:false).map(String.init),(parts.count==6||parts.count==8||parts.count==9),let mode=ProjectionMode(rawValue:parts[0]) else{return ProjectionSettings()}
-        return ProjectionSettings(mode:mode,mirror:parts[1]=="true",flip:parts[2]=="true",keystoneH:Int(parts[3]) ?? 0,keystoneV:Int(parts[4]) ?? 0,margin:Int(parts[5]) ?? 0,contrast:parts.count>6 ? (Int(parts[6]) ?? 0):0,brightness:parts.count>7 ? (Int(parts[7]) ?? 0):0,sharpen:parts.count>8 ? (Int(parts[8]) ?? 0):0).normalized()
+        guard let parts=text?.split(separator:"|",omittingEmptySubsequences:false).map(String.init),(parts.count==6||parts.count==8||parts.count==9||parts.count==10),let mode=ProjectionMode(rawValue:parts[0]) else{return ProjectionSettings()}
+        return ProjectionSettings(mode:mode,mirror:parts[1]=="true",flip:parts[2]=="true",keystoneH:Int(parts[3]) ?? 0,keystoneV:Int(parts[4]) ?? 0,margin:Int(parts[5]) ?? 0,contrast:parts.count>6 ? (Int(parts[6]) ?? 0):0,brightness:parts.count>7 ? (Int(parts[7]) ?? 0):0,sharpen:parts.count>8 ? (Int(parts[8]) ?? 0):0,lensWarp:parts.count>9 ? (Int(parts[9]) ?? 0):0).normalized()
     }
 }
 // Light unsharp mask for still images (RGBA bytes). Lens and wall output loses fine detail, so detail is lifted.
@@ -63,6 +64,39 @@ enum Sharpen {
                     let avg=(Float(pixels[i-width*4+c])+Float(pixels[i+width*4+c])+Float(pixels[i-4+c])+Float(pixels[i+4+c]))/4
                     out[i+c]=UInt8(min(255,max(0,centre+a*(centre-avg))))
                 }
+            }
+        }
+        return out
+    }
+}
+// Pre-distorts still images to cancel a simple magnifier lens (pincushion or barrel). Positive values bow edges outward.
+// Radial model on normalised coordinates (-1...1); calibrated by eye against the test pattern grid.
+enum LensWarp {
+    private static func strength(_ k:Int)->Float{Float(min(30,max(-30,k)))/100*0.3}
+    // Where the output pixel at (nx,ny) reads from in the source image.
+    static func source(_ nx:Float,_ ny:Float,_ k:Int)->(Float,Float){
+        let f=1+strength(k)*(nx*nx+ny*ny)
+        return (nx*f,ny*f)
+    }
+    // Where a straight source point appears after the warp (first-order inverse), for drawing the test pattern.
+    static func displayed(_ nx:Float,_ ny:Float,_ k:Int)->(Float,Float){
+        let f=1+strength(k)*(nx*nx+ny*ny)
+        return (nx/f,ny/f)
+    }
+    // RGBA bytes, nearest sampling; outside the source reads black.
+    static func apply(_ pixels:[UInt8],width:Int,height:Int,k:Int)->[UInt8]{
+        guard k != 0,width>=2,height>=2,pixels.count>=width*height*4 else{return pixels}
+        var out=[UInt8](repeating:0,count:width*height*4)
+        for y in 0..<height{
+            for x in 0..<width{
+                let nx=(Float(x)+0.5)/Float(width)*2-1,ny=(Float(y)+0.5)/Float(height)*2-1
+                let s=source(nx,ny,k)
+                let ix=Int((s.0+1)/2*Float(width)),iy=Int((s.1+1)/2*Float(height))
+                let o=(y*width+x)*4
+                if ix>=0 && ix<width && iy>=0 && iy<height{
+                    let i=(iy*width+ix)*4
+                    out[o]=pixels[i];out[o+1]=pixels[i+1];out[o+2]=pixels[i+2];out[o+3]=pixels[i+3]
+                }else{out[o+3]=255}
             }
         }
         return out

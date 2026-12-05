@@ -24,25 +24,26 @@ internal data class ProjectionSettings(
     val margin:Int=0,
     val contrast:Int=0,
     val brightness:Int=0,
-    val sharpen:Int=0
+    val sharpen:Int=0,
+    val lensWarp:Int=0
 ){
     val dark get()=mode!=ProjectionMode.SCREEN
     val scaleX get()=if(mirror)-1f else 1f
     val scaleY get()=if(flip)-1f else 1f
-    fun normalized()=copy(keystoneH=keystoneH.coerceIn(-30,30),keystoneV=keystoneV.coerceIn(-30,30),margin=margin.coerceIn(0,48),contrast=contrast.coerceIn(-20,40),brightness=brightness.coerceIn(-20,20),sharpen=sharpen.coerceIn(0,100))
+    fun normalized()=copy(keystoneH=keystoneH.coerceIn(-30,30),keystoneV=keystoneV.coerceIn(-30,30),margin=margin.coerceIn(0,48),contrast=contrast.coerceIn(-20,40),brightness=brightness.coerceIn(-20,20),sharpen=sharpen.coerceIn(0,100),lensWarp=lensWarp.coerceIn(-30,30))
     // A single convex lens inverts the image, so the lens preset pre-rotates content by 180 degrees (mirror + flip).
     fun withMode(next:ProjectionMode)=when(next){
         ProjectionMode.SCREEN->ProjectionSettings()
         ProjectionMode.LENS->ProjectionSettings(next,mirror=true,flip=true,margin=16,contrast=25,brightness=10,sharpen=40)
         ProjectionMode.WALL->ProjectionSettings(next,margin=8,contrast=15,brightness=5,sharpen=30)
     }
-    fun encode()=listOf(mode.name,mirror,flip,keystoneH,keystoneV,margin,contrast,brightness,sharpen).joinToString("|")
+    fun encode()=listOf(mode.name,mirror,flip,keystoneH,keystoneV,margin,contrast,brightness,sharpen,lensWarp).joinToString("|")
     companion object{
         fun decode(text:String?):ProjectionSettings{
             val p=text?.split("|") ?: return ProjectionSettings()
-            if(p.size!=6&&p.size!=8&&p.size!=9)return ProjectionSettings()
+            if(p.size!=6&&p.size!=8&&p.size!=9&&p.size!=10)return ProjectionSettings()
             val mode=ProjectionMode.values().firstOrNull{it.name==p[0]} ?: return ProjectionSettings()
-            return ProjectionSettings(mode,p[1]=="true",p[2]=="true",p[3].toIntOrNull() ?: 0,p[4].toIntOrNull() ?: 0,p[5].toIntOrNull() ?: 0,p.getOrNull(6)?.toIntOrNull() ?: 0,p.getOrNull(7)?.toIntOrNull() ?: 0,p.getOrNull(8)?.toIntOrNull() ?: 0).normalized()
+            return ProjectionSettings(mode,p[1]=="true",p[2]=="true",p[3].toIntOrNull() ?: 0,p[4].toIntOrNull() ?: 0,p[5].toIntOrNull() ?: 0,p.getOrNull(6)?.toIntOrNull() ?: 0,p.getOrNull(7)?.toIntOrNull() ?: 0,p.getOrNull(8)?.toIntOrNull() ?: 0,p.getOrNull(9)?.toIntOrNull() ?: 0).normalized()
         }
     }
 }
@@ -70,6 +71,32 @@ internal object Sharpen {
                 return (cv+a*(cv-avg)).toInt().coerceIn(0,255)
             }
             out[i]=(c and 0xFF000000.toInt()) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+        }
+        return out
+    }
+}
+// Pre-distorts still images to cancel a simple magnifier lens (pincushion or barrel). Positive values bow edges outward.
+// Radial model on normalised coordinates (-1..1); calibrated by eye against the test pattern grid.
+internal object LensWarp {
+    private fun strength(k:Int)=k.coerceIn(-30,30)/100f*0.3f
+    // Where the output pixel at (nx,ny) reads from in the source image.
+    fun source(nx:Float,ny:Float,k:Int):Pair<Float,Float>{
+        val f=1f+strength(k)*(nx*nx+ny*ny)
+        return Pair(nx*f,ny*f)
+    }
+    // Where a straight source point appears after the warp (first-order inverse), for drawing the test pattern.
+    fun displayed(nx:Float,ny:Float,k:Int):Pair<Float,Float>{
+        val f=1f+strength(k)*(nx*nx+ny*ny)
+        return Pair(nx/f,ny/f)
+    }
+    fun apply(pixels:IntArray,width:Int,height:Int,k:Int):IntArray{
+        if(k==0||width<2||height<2||pixels.size<width*height)return pixels
+        val out=IntArray(width*height)
+        for(y in 0 until height)for(x in 0 until width){
+            val nx=(x+0.5f)/width*2f-1f;val ny=(y+0.5f)/height*2f-1f
+            val (sx,sy)=source(nx,ny,k)
+            val ix=((sx+1f)/2f*width).toInt();val iy=((sy+1f)/2f*height).toInt()
+            out[y*width+x]=if(ix in 0 until width&&iy in 0 until height)pixels[iy*width+ix] else 0xFF000000.toInt()
         }
         return out
     }

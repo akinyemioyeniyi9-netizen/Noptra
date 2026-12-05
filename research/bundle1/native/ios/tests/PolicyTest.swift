@@ -31,6 +31,11 @@ import Foundation
         let sharp=Sharpen.apply(edge,width:5,height:5,amount:100)
         precondition(sharp[(2*5+2)*4]>edge[(2*5+2)*4] || sharp[(2*5+1)*4]<edge[(2*5+1)*4])
         precondition(Sharpen.apply(edge,width:5,height:5,amount:0)==edge)
+        precondition(ProjectionSettings(lensWarp:99).normalized().lensWarp==30 && ProjectionSettings.decode(ProjectionSettings(lensWarp:-30).encoded()).lensWarp == -30)
+        precondition(LensWarp.source(0.5,-0.25,0).0==0.5 && LensWarp.source(0.8,0,30).0>0.8 && LensWarp.source(0.8,0,-30).0<0.8 && LensWarp.displayed(0.8,0,30).0<0.8)
+        let warpGrid=(1...16).map{UInt8($0)}
+        let warpRGBA=warpGrid.flatMap{[$0,$0,$0,UInt8(255)]}
+        precondition(LensWarp.apply(warpRGBA,width:4,height:4,k:0)==warpRGBA && LensWarp.apply(warpRGBA,width:4,height:4,k:20).count==64)
         let wallCal=ProjectionSettings().withMode(.wall)
         precondition(WallCalibration.next(wallCal,measured:20).contrast>wallCal.contrast)
         precondition(WallCalibration.next(wallCal,measured:90).brightness<wallCal.brightness)

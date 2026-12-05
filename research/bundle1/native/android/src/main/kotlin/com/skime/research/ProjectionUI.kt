@@ -91,6 +91,9 @@ internal fun Modifier.projectionTransform(settings:ProjectionSettings,density:Fl
             Slider(value=settings.brightness.toFloat(),onValueChange={library.updateProjection(settings.copy(brightness=it.toInt()))},valueRange=-20f..20f,modifier=Modifier.semantics{contentDescription="Brightness"})
             Text("Detail sharpening (stills): ${settings.sharpen}")
             Slider(value=settings.sharpen.toFloat(),onValueChange={library.updateProjection(settings.copy(sharpen=it.toInt()))},valueRange=0f..100f,modifier=Modifier.semantics{contentDescription="Detail sharpening"})
+            Text("Lens distortion (stills): ${settings.lensWarp}")
+            Slider(value=settings.lensWarp.toFloat(),onValueChange={library.updateProjection(settings.copy(lensWarp=it.toInt()))},valueRange=-30f..30f,modifier=Modifier.semantics{contentDescription="Lens distortion correction"})
+            Text("Set it until the test pattern grid looks straight through your lens.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Lens and plain wall start with a lift because phone screens are dim at a distance.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick={library.updateProjection(settings.withMode(settings.mode))}){Text("Reset to ${settings.mode.label} defaults")}
             Button(onClick={adjust=false},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Done")}
@@ -110,10 +113,16 @@ internal fun Modifier.projectionTransform(settings:ProjectionSettings,density:Fl
                 val white=Color.White
                 val w=size.width;val h=size.height
                 val steps=8
+                // Grid lines go through the same lens correction as stills, so they look straight through the lens.
+                fun at(fx:Float,fy:Float):Offset{val d=LensWarp.displayed(fx*2f-1f,fy*2f-1f,settings.lensWarp);return Offset((d.first+1f)/2f*w,(d.second+1f)/2f*h)}
                 for(i in 0..steps){
-                    val x=w*i/steps;val y=h*i/steps
-                    drawLine(white.copy(alpha=if(i==steps/2)0.9f else 0.35f),Offset(x,0f),Offset(x,h),strokeWidth=if(i==steps/2)3f else 1.5f)
-                    drawLine(white.copy(alpha=if(i==steps/2)0.9f else 0.35f),Offset(0f,y),Offset(w,y),strokeWidth=if(i==steps/2)3f else 1.5f)
+                    val t=i.toFloat()/steps
+                    val line=white.copy(alpha=if(i==steps/2)0.9f else 0.35f);val width=if(i==steps/2)3f else 1.5f
+                    for(j in 0 until 24){
+                        val a=j/24f;val b=(j+1)/24f
+                        drawLine(line,at(t,a),at(t,b),strokeWidth=width)
+                        drawLine(line,at(a,t),at(b,t),strokeWidth=width)
+                    }
                 }
                 drawRect(white,Offset.Zero,size,style=Stroke(6f))
                 // Corner markers show the usable edge and keystone error; an off-centre arrow marks "up".
