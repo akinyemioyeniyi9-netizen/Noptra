@@ -23,6 +23,14 @@ class ProjectionPolicyTest {
         assertEquals(0,ProjectionSettings().contrast)
         val identity=PictureMatrix.values(0,0)
         assertEquals(1f,identity[0],0.0001f);assertEquals(0f,identity[4],0.0001f);assertEquals(1f,identity[18],0.0001f)
+        assertEquals(100,ProjectionSettings(sharpen=999).normalized().sharpen)
+        assertEquals(30,ProjectionSettings.decode(ProjectionSettings().withMode(ProjectionMode.WALL).encode()).sharpen)
+        val flat=IntArray(25){0xFF808080.toInt()}
+        assertEquals(flat.toList(),Sharpen.apply(flat,5,5,80).toList())
+        val edge=IntArray(25){if(it%5<2)0xFF404040.toInt() else 0xFFC0C0C0.toInt()}
+        val sharp=Sharpen.apply(edge,5,5,100)
+        assertTrue((sharp[12] and 255)>(edge[12] and 255)||(sharp[11] and 255)<(edge[11] and 255))
+        assertEquals(edge.toList(),Sharpen.apply(edge,5,5,0).toList())
         val wall=ProjectionSettings().withMode(ProjectionMode.WALL)
         assertTrue(WallCalibration.next(wall,20.0).contrast>wall.contrast)
         assertTrue(WallCalibration.next(wall,90.0).brightness<wall.brightness)

@@ -23,25 +23,26 @@ internal data class ProjectionSettings(
     val keystoneV:Int=0,
     val margin:Int=0,
     val contrast:Int=0,
-    val brightness:Int=0
+    val brightness:Int=0,
+    val sharpen:Int=0
 ){
     val dark get()=mode!=ProjectionMode.SCREEN
     val scaleX get()=if(mirror)-1f else 1f
     val scaleY get()=if(flip)-1f else 1f
-    fun normalized()=copy(keystoneH=keystoneH.coerceIn(-30,30),keystoneV=keystoneV.coerceIn(-30,30),margin=margin.coerceIn(0,48),contrast=contrast.coerceIn(-20,40),brightness=brightness.coerceIn(-20,20))
+    fun normalized()=copy(keystoneH=keystoneH.coerceIn(-30,30),keystoneV=keystoneV.coerceIn(-30,30),margin=margin.coerceIn(0,48),contrast=contrast.coerceIn(-20,40),brightness=brightness.coerceIn(-20,20),sharpen=sharpen.coerceIn(0,100))
     // A single convex lens inverts the image, so the lens preset pre-rotates content by 180 degrees (mirror + flip).
     fun withMode(next:ProjectionMode)=when(next){
         ProjectionMode.SCREEN->ProjectionSettings()
-        ProjectionMode.LENS->ProjectionSettings(next,mirror=true,flip=true,margin=16,contrast=25,brightness=10)
-        ProjectionMode.WALL->ProjectionSettings(next,margin=8,contrast=15,brightness=5)
+        ProjectionMode.LENS->ProjectionSettings(next,mirror=true,flip=true,margin=16,contrast=25,brightness=10,sharpen=40)
+        ProjectionMode.WALL->ProjectionSettings(next,margin=8,contrast=15,brightness=5,sharpen=30)
     }
-    fun encode()=listOf(mode.name,mirror,flip,keystoneH,keystoneV,margin,contrast,brightness).joinToString("|")
+    fun encode()=listOf(mode.name,mirror,flip,keystoneH,keystoneV,margin,contrast,brightness,sharpen).joinToString("|")
     companion object{
         fun decode(text:String?):ProjectionSettings{
             val p=text?.split("|") ?: return ProjectionSettings()
-            if(p.size!=6&&p.size!=8)return ProjectionSettings()
+            if(p.size!=6&&p.size!=8&&p.size!=9)return ProjectionSettings()
             val mode=ProjectionMode.values().firstOrNull{it.name==p[0]} ?: return ProjectionSettings()
-            return ProjectionSettings(mode,p[1]=="true",p[2]=="true",p[3].toIntOrNull() ?: 0,p[4].toIntOrNull() ?: 0,p[5].toIntOrNull() ?: 0,p.getOrNull(6)?.toIntOrNull() ?: 0,p.getOrNull(7)?.toIntOrNull() ?: 0).normalized()
+            return ProjectionSettings(mode,p[1]=="true",p[2]=="true",p[3].toIntOrNull() ?: 0,p[4].toIntOrNull() ?: 0,p[5].toIntOrNull() ?: 0,p.getOrNull(6)?.toIntOrNull() ?: 0,p.getOrNull(7)?.toIntOrNull() ?: 0,p.getOrNull(8)?.toIntOrNull() ?: 0).normalized()
         }
     }
 }
@@ -51,6 +52,26 @@ internal object PictureMatrix {
         val scale=1f+contrast.coerceIn(-20,40)/100f
         val offset=(0.5f*(1f-scale)+brightness.coerceIn(-20,20)/100f)*255f
         return floatArrayOf(scale,0f,0f,0f,offset, 0f,scale,0f,0f,offset, 0f,0f,scale,0f,offset, 0f,0f,0f,1f,0f)
+    }
+}
+// Light unsharp mask for still images (ARGB ints). Lens and wall output loses fine detail, so detail is lifted.
+// Not used for video: per-frame work would need a GPU shader to hold 60 fps.
+internal object Sharpen {
+    fun apply(pixels:IntArray,width:Int,height:Int,amount:Int):IntArray{
+        if(amount<=0||width<3||height<3||pixels.size<width*height)return pixels
+        val a=amount.coerceIn(0,100)/100f
+        val out=pixels.copyOf()
+        for(y in 1 until height-1)for(x in 1 until width-1){
+            val i=y*width+x
+            val c=pixels[i];val n=pixels[i-width];val s=pixels[i+width];val w=pixels[i-1];val e=pixels[i+1]
+            fun channel(shift:Int):Int{
+                val cv=(c shr shift) and 255
+                val avg=(((n shr shift) and 255)+((s shr shift) and 255)+((w shr shift) and 255)+((e shr shift) and 255))/4f
+                return (cv+a*(cv-avg)).toInt().coerceIn(0,255)
+            }
+            out[i]=(c and 0xFF000000.toInt()) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+        }
+        return out
     }
 }
 // Closed-loop wall calibration: nudges contrast and brightness toward a comfortable measured wall brightness.
