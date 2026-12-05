@@ -1,0 +1,53 @@
+name: SkimePro rolling release
+on:
+  pull_request:
+    branches: [main]
+    paths: ['skimepro/**', '.github/workflows/skimepro.yml', '.github/workflows/skimepro-release.yml']
+  push:
+    branches: [main]
+    paths: ['skimepro/**', '.github/workflows/skimepro.yml', '.github/workflows/skimepro-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: skimepro-release-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dry-run:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          bash -n skimepro/ci/android-build.sh skimepro/ci/ios-build.sh
+          grep -F 'SkimePro-debug.apk' skimepro/ci/android-build.sh
+          grep -F 'SkimePro-unsigned.ipa' skimepro/ci/ios-build.sh
+          echo 'Dry run: no release writes. Native packages are built and uploaded by foundation CI.' >> "$GITHUB_STEP_SUMMARY"
+  build:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/skimepro.yml
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Verify packages from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n skimepro-android -D android
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n skimepro-ios -D ios
+          (cd android && sha256sum -c SkimePro-debug.apk.sha256)
+          (cd ios && sha256sum -c SkimePro-unsigned.ipa.sha256)
+          unzip -t ios/SkimePro-unsigned.ipa
+      - name: Publish SkimePro only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete skimepro-latest --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release create skimepro-latest --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "SkimePro latest main build" --notes "Debug APK and unsigned IPA. iOS requires re-signing. Not a store release." android/SkimePro-debug.apk android/SkimePro-debug.apk.sha256 ios/SkimePro-unsigned.ipa ios/SkimePro-unsigned.ipa.sha256
