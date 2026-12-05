@@ -1,0 +1,115 @@
+name: Latest build for phone testing
+# After every merge to main this publishes the debug APK and the unsigned iPhone IPA to a rolling
+# GitHub release tagged "latest", so there is one stable place to download them. Release assets do
+# not expire like workflow artifacts. On pull requests that touch this file the builds run, but
+# nothing is published.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'research/bundle1/**'
+      - 'design/**'
+      - '.github/workflows/latest-build.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/latest-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: latest-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  release:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Recreate the rolling latest release at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release delete latest --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release create latest --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+            --title "Latest main build" \
+            --notes "Debug build of main at ${GITHUB_SHA:0:7}. Android: install SkimeProbe-debug.apk. iPhone: SkimeProbe-unsigned.ipa must be re-signed (Sideloadly or AltStore with a free Apple ID) before it installs. These are research probe builds, not store releases."
+  android:
+    needs: [release]
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build Android debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          python3 design/generate_launch_sound.py research/bundle1/native/android/src/main/assets/launch_signature.mp3
+          python3 design/generate_prism_glb.py research/bundle1/native/android/src/main/assets/prism.glb
+          python3 design/generate_audio_glb.py research/bundle1/native/android/src/main/assets
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+          if [ ! -f "$sdk/platforms/android-37/android.jar" ] && [ ! -f "$sdk/platforms/android-37.0/android.jar" ]; then
+            manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -1)"
+            test -n "$manager"
+            yes | "$manager" --sdk_root="$sdk" --licenses >/dev/null || true
+            "$manager" --sdk_root="$sdk" "platforms;android-37.0"
+          fi
+          curl --fail --location --silent --show-error https://services.gradle.org/distributions/gradle-9.6.1-bin.zip -o /tmp/gradle.zip
+          echo "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14  /tmp/gradle.zip" | sha256sum --check
+          unzip -q /tmp/gradle.zip -d /tmp/skime-gradle
+          /tmp/skime-gradle/gradle-9.6.1/bin/gradle -p research/bundle1/native/android --no-daemon assembleDebug
+          mkdir -p artifacts
+          shopt -s nullglob
+          apks=(research/bundle1/native/android/build/outputs/apk/debug/*.apk)
+          [[ ${#apks[@]} -eq 1 ]]
+          cp "${apks[0]}" artifacts/SkimeProbe-debug.apk
+          (cd artifacts && sha256sum SkimeProbe-debug.apk > SkimeProbe-debug.apk.sha256)
+      - name: Publish APK to the latest release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload latest artifacts/SkimeProbe-debug.apk artifacts/SkimeProbe-debug.apk.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+  ios:
+    needs: [release]
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile and package unsigned iPhone IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=research/bundle1/native/ios
+          mkdir -p Payload/SkimeProbe.app
+          bash "$src/build_native.sh" iphoneos arm64 Payload/SkimeProbe.app
+          cp "$src/Info.plist" Payload/SkimeProbe.app/Info.plist
+          python3 design/generate_assets.py "$RUNNER_TEMP/Assets.xcassets"
+          xcrun actool "$RUNNER_TEMP/Assets.xcassets" --compile Payload/SkimeProbe.app --platform iphoneos --minimum-deployment-target 17.0 --target-device iphone --app-icon AppIcon --output-partial-info-plist "$RUNNER_TEMP/assets.plist" --output-format human-readable-text
+          /usr/libexec/PlistBuddy -c "Merge $RUNNER_TEMP/assets.plist" Payload/SkimeProbe.app/Info.plist
+          test -f Payload/SkimeProbe.app/Assets.car
+          plutil -lint Payload/SkimeProbe.app/Info.plist
+          lipo Payload/SkimeProbe.app/SkimeProbe -verify_arch arm64
+          zip -q -r SkimeProbe-unsigned.ipa Payload
+          unzip -t SkimeProbe-unsigned.ipa
+          shasum -a 256 SkimeProbe-unsigned.ipa > SkimeProbe-unsigned.ipa.sha256
+      - name: Publish IPA to the latest release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload latest SkimeProbe-unsigned.ipa SkimeProbe-unsigned.ipa.sha256 --repo "$GITHUB_REPOSITORY" --clobber
